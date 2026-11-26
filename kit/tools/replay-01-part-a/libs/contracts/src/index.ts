@@ -1,0 +1,41 @@
+export const PORTS = { gateway: 28700, rides: 28711, pricing: 28712 } as const;
+
+export const RIDES = { request: 'rides.request', findOne: 'rides.find-one', complete: 'rides.complete' } as const;
+export const PRICING = { estimate: 'pricing.estimate' } as const;
+
+export interface RideRequest {
+  riderId: string;
+  pickup: string;
+  dropoff: string;
+  distanceKm: number;
+}
+
+export interface Ride extends RideRequest {
+  id: string;
+  status: 'requested' | 'completed';
+  priceCents: number;
+  requestedAt: string;
+}
+
+export interface EstimateRequest {
+  distanceKm: number;
+}
+
+export interface PriceEstimate {
+  distanceKm: number;
+  priceCents: number;
+  currency: 'EUR';
+}
+
+export const RABBITMQ = {
+  url: 'amqp://hopla:hopla@127.0.0.1:28720',
+  invoicingQueue: 'invoicing.commands',
+} as const;
+
+export const INVOICING = { generate: 'invoice.generate' } as const;
+
+export interface GenerateInvoice {
+  rideId: string;
+  riderId: string;
+  priceCents: number;
+}

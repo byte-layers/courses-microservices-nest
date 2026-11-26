@@ -7,7 +7,7 @@ tags:
   - microservices
   - typescript
 difficulty: intermediate
-duration: 90  # étape 00 seule pour l'instant
+duration: 210  # étapes 00 et 01 pour l'instant
 introTitle: "Le lab"
 requires: "0.8.0"
 options:
@@ -24,7 +24,7 @@ Vous écrivez le code vous-même, partie par partie, avec des indices et une sol
 | Étape | Ce que vous faites | État |
 |---|---|---|
 | 00 | Trois services qui se parlent en TCP : la gateway, les courses et la tarification | disponible |
-| 01 | Ne plus faire attendre le client : la facture d'une course passe par une file de messages, et plusieurs services sont prévenus (RabbitMQ) | à venir |
+| 01 | Ne plus faire attendre le client : la facture d'une course passe par une file de messages, et plusieurs services sont prévenus (RabbitMQ) | disponible |
 | 02 | Garder l'historique des événements et le relire avec un journal (Kafka) | à venir |
 | 03 | Une seule porte d'entrée : passerelle d'API, clés et quotas par client (Kong) | à venir |
 | 04 | Trouver un service sans adresse écrite en dur : un registre (Consul) | à venir |
@@ -38,11 +38,11 @@ Vous écrivez le code vous-même, partie par partie, avec des indices et une sol
 **Ce qu'il faut** :
 
 - **Node.js 24** (testé avec 24.18) et **Git** ;
-- un terminal où ouvrir quatre onglets en même temps, et `curl` ;
+- un terminal où ouvrir six onglets en même temps (un par service, plus un pour les commandes), et `curl` ;
 - **Docker** à partir de l'étape 01 ;
 - un éditeur de code, par exemple VS Code.
 
-Les fichiers du lab vivent dans `~/byte-layers/microservices` : votre projet dans `hopla`, et le dépôt du lab, si vous le clonez pour rattraper une étape, dans `course`. Pour tout effacer à la fin, supprimez ce dossier ; aucune étape ne le supprime à votre place.
+Les fichiers du lab vivent dans `~/byte-layers/microservices` : votre projet dans `hopla`, et le dépôt du lab, si vous le clonez pour rattraper une étape, dans `course`. Pour tout effacer à la fin : `docker compose down -v` dans `hopla` (les conteneurs et leurs volumes vivent hors du dossier), puis supprimez le dossier ; aucune étape ne le fait à votre place.
 
 **Sous Windows**, tapez les commandes dans le terminal **Git Bash**, livré avec Git.
 
