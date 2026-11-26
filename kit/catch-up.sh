@@ -10,5 +10,6 @@ DEST=${HOPLA_DIR:-$HOME/byte-layers/microservices/hopla}
 [ -n "$STEP" ] && [ -d "$SRC" ] || { echo "Étape inconnue : « $STEP ». Étapes disponibles : $(ls "$HERE/solutions" | tr '\n' ' ')"; exit 1; }
 mkdir -p "$DEST"
 cp -R "$SRC/." "$DEST/"
-(cd "$DEST" && npm install --no-audit --no-fund >/dev/null && npm run build -w @hopla/contracts >/dev/null)
-echo "État de fin d'étape $STEP copié dans $DEST, dépendances installées, contrat construit. Relisez git status, puis committez."
+[ -d "$DEST/.git" ] || git -C "$DEST" init -q
+(cd "$DEST" && npm install --no-audit --no-fund >/dev/null)
+echo "État de fin d'étape $STEP copié dans $DEST, dépendances installées. Relisez git status, puis committez."

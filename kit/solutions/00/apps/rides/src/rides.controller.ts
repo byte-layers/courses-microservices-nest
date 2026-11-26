@@ -5,15 +5,15 @@ import { RidesService } from './rides.service.js';
 
 @Controller()
 export class RidesController {
-  constructor(private readonly rides: RidesService) {}
+  constructor(private readonly ridesService: RidesService) {}
 
   @MessagePattern(RIDES.request)
   request(@Payload() data: RideRequest): Promise<Ride> {
-    return this.rides.request(data);
+    return this.ridesService.request(data);
   }
 
   @MessagePattern(RIDES.findOne)
   findOne(@Payload() id: string): Ride {
-    return this.rides.findOne(id);
+    return this.ridesService.findOne(id);
   }
 }

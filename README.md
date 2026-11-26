@@ -8,13 +8,12 @@ découverte par la plateforme, identité (Keycloak), une base par service, et en
 | Dossier | Contenu |
 |---|---|
 | `hopla-microservices/.layers/` | le texte du lab, une page par étape |
-| `kit/app/` | le projet de départ, avec les trous de l'étape 00 |
 | `kit/solutions/NN/` | le projet entier à la fin de l'étape NN ; `kit/catch-up.sh NN` le copie |
 | `kit/tools/` | `replay-00.py` rejoue le texte de l'étape 00 comme un apprenant |
 
-Le dépôt se clone dans `~/byte-layers/microservices/course` ; le projet se construit dans `~/byte-layers/microservices/hopla`.
+Le dépôt se clone dans `~/byte-layers/microservices/course` ; le projet se construit de zéro dans `~/byte-layers/microservices/hopla` ; il n'y a pas de projet de départ.
 
-État : étape 00 écrite et rejouée ; étapes 01 à 08 à venir. Le plan est dans le lake de byte_layers
+État : étape 00 écrite et rejouée (construction guidée de zéro avec la CLI Nest 12, Node 24) ; étapes 01 à 08 à venir. Le plan est dans le lake de byte_layers
 (`lake/silver/2026-11-26-software-architecture/05-plan-labs-nest.md`).
 
 Licence : CC BY-NC-SA 4.0.

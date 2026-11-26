@@ -7,7 +7,7 @@ tags:
   - microservices
   - typescript
 difficulty: intermediate
-duration: 75  # étape 00 seule pour l'instant
+duration: 90  # étape 00 seule pour l'instant
 introTitle: "Le lab"
 requires: "0.8.0"
 options:
@@ -17,7 +17,9 @@ options:
 
 **Hopla** est une application de VTC : un passager demande une course, l'application calcule son prix, trouve un chauffeur, suit le trajet et encaisse le paiement. Dans ce lab, vous la construisez sous forme de **micro-services** NestJS, de petits programmes indépendants qui se parlent par le réseau, et vous ajoutez à chaque étape une brique qu'on retrouve dans les architectures de ce type.
 
-Le projet grandit d'une étape à l'autre, mais **chaque étape peut se faire seule** : elle part de l'état de fin de l'étape précédente, fourni dans le kit, que vous copiez en une commande si vous n'avez pas fait cette étape.
+Vous écrivez le code vous-même, partie par partie, avec des indices et une solution pour chacune. Le projet grandit d'une étape à l'autre, mais **chaque étape peut se faire seule** : l'état de fin de chaque étape est fourni, et se copie en une commande.
+
+**Pourquoi NestJS ?** Avant de se lancer, l'équipe Hopla a comparé plusieurs façons d'écrire des micro-services en JavaScript : Express ou Fastify seuls, Moleculer, NestJS. Ses critères : TypeScript, une même structure pour tous les services, et des transports prêts à l'emploi (TCP, RabbitMQ, Kafka…) derrière une seule API. NestJS a retenu son attention.
 
 | Étape | Ce que vous faites | État |
 |---|---|---|
@@ -31,17 +33,17 @@ Le projet grandit d'une étape à l'autre, mais **chaque étape peut se faire se
 | 07 | Une base par service, choisie selon son besoin (PostgreSQL, MongoDB) | à venir |
 | 08 | Facultatif : déployer sur un orchestrateur (Docker Swarm) | à venir |
 
-**Niveau** : développeur à l'aise en TypeScript, qui a déjà écrit une petite API avec NestJS (module, contrôleur, service, injection de dépendances) et qui sait lancer un conteneur Docker. Le lab n'explique pas les bases de NestJS ; il explique tout ce qui touche aux micro-services, à leur communication et à leur infrastructure.
+**Prérequis** : avoir déjà utilisé un framework, JavaScript de préférence (Express, NestJS, Angular…). Si NestJS est nouveau pour vous, ses [premiers pas](https://docs.nestjs.com/first-steps) suffisent : modules, contrôleurs, services.
 
 **Ce qu'il faut** :
 
-- **Node.js 22.12 ou plus récent** (le lab est testé avec Node 22.18 et 24.18) et **Git** ;
+- **Node.js 24** (testé avec 24.18) et **Git** ;
 - un terminal où ouvrir quatre onglets en même temps, et `curl` ;
 - **Docker** à partir de l'étape 01 ;
 - un éditeur de code, par exemple VS Code.
 
-Les fichiers du lab vivent dans `~/byte-layers/microservices` : le clone du dépôt dans `course`, votre projet dans `hopla`. Pour tout effacer à la fin, supprimez ce dossier ; aucune étape ne le supprime à votre place.
+Les fichiers du lab vivent dans `~/byte-layers/microservices` : votre projet dans `hopla`, et le dépôt du lab, si vous le clonez pour rattraper une étape, dans `course`. Pour tout effacer à la fin, supprimez ce dossier ; aucune étape ne le supprime à votre place.
 
 **Sous Windows**, tapez les commandes dans le terminal **Git Bash**, livré avec Git.
 
-> 💡 **Rattraper une étape.** Chaque étape a un état de fin dans le kit. La commande `sh ~/byte-layers/microservices/course/kit/catch-up.sh 00` copie dans `~/byte-layers/microservices/hopla` le code tel qu'il doit être à la fin de l'étape 00, puis réinstalle les dépendances. Elle écrase vos fichiers modifiés : committez avant. Chaque étape dit ensuite ce qu'il faut relancer.
+> 💡 **Rattraper une étape.** Clonez le dépôt du lab : `git clone https://github.com/byte-layers/courses-microservices-nest ~/byte-layers/microservices/course`. La commande `sh ~/byte-layers/microservices/course/kit/catch-up.sh 00` copie ensuite dans `~/byte-layers/microservices/hopla` le code tel qu'il doit être à la fin de l'étape 00, puis réinstalle les dépendances. Elle écrase vos fichiers modifiés : committez avant. Chaque étape dit ensuite ce qu'il faut relancer.

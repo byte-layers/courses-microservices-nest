@@ -4,16 +4,13 @@ import { MessagePattern, Payload } from '@nestjs/microservices';
 import { PRICING, type EstimateRequest, type PriceEstimate } from '@hopla/contracts';
 import { PricingService } from './pricing.service.js';
 
-// Un retard artificiel, réglable au lancement (PRICING_DELAY_MS=3000), pour simuler un service lent.
-const DELAY_MS = Number(process.env.PRICING_DELAY_MS ?? 0);
-
 @Controller()
 export class PricingController {
-  constructor(private readonly pricing: PricingService) {}
+  constructor(private readonly pricingService: PricingService) {}
 
   @MessagePattern(PRICING.estimate)
   async estimate(@Payload() data: EstimateRequest): Promise<PriceEstimate> {
-    if (DELAY_MS > 0) await sleep(DELAY_MS);
-    return this.pricing.estimate(data.distanceKm);
+    await sleep(Number(process.env.PRICING_DELAY_MS ?? 0));
+    return this.pricingService.estimate(data.distanceKm);
   }
 }

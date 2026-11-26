@@ -2,22 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { type ClientProxy, RpcException } from '@nestjs/microservices';
 import { catchError, lastValueFrom, throwError, timeout } from 'rxjs';
-import {
-  PRICING,
-  type EstimateRequest,
-  type PriceEstimate,
-  type Ride,
-  type RideRequest,
-  type ServiceError,
-} from '@hopla/contracts';
-import { PRICING_CLIENT } from './pricing-client.js';
+import { PRICING, type EstimateRequest, type PriceEstimate, type Ride, type RideRequest } from '@hopla/contracts';
 
 @Injectable()
 export class RidesService {
-  // Les courses vivent en mémoire : elles disparaissent quand le service redémarre.
   private readonly rides = new Map<string, Ride>();
 
-  constructor(@Inject(PRICING_CLIENT) private readonly pricing: ClientProxy) {}
+  constructor(@Inject('PRICING_CLIENT') private readonly pricing: ClientProxy) {}
 
   async request(data: RideRequest): Promise<Ride> {
     const estimate = await lastValueFrom(
@@ -39,18 +30,14 @@ export class RidesService {
 
   findOne(id: string): Ride {
     const ride = this.rides.get(id);
-    if (!ride) {
-      const error: ServiceError = { status: 404, message: `Course ${id} inconnue` };
-      throw new RpcException(error);
-    }
+    if (!ride) throw new RpcException({ status: 404, message: `Course ${id} inconnue` });
     return ride;
   }
 }
 
-// Traduit l'échec de l'appel à pricing en une erreur que la gateway saura lire.
-export function pricingFailure(err: unknown): ServiceError {
+function pricingFailure(err: unknown) {
   const e = err as { name?: string; code?: string; status?: number; message?: string };
-  if (typeof e.status === 'number') return { status: e.status, message: e.message ?? 'Erreur de pricing' };
+  if (typeof e.status === 'number') return { status: e.status, message: e.message };
   if (e.name === 'TimeoutError') return { status: 504, message: 'pricing ne répond pas à temps' };
-  return { status: 503, message: `pricing est injoignable (${e.code ?? e.message ?? 'erreur inconnue'})` };
+  return { status: 503, message: `pricing est injoignable (${e.code ?? e.message})` };
 }
