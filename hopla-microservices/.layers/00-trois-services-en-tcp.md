@@ -118,11 +118,14 @@ Deux services qui échangent un message doivent être d'accord sur son **nom** e
 
 ````solution
 ```ts
+// Réglages : où joindre chaque service
 export const PORTS = { gateway: 28700, rides: 28711, pricing: 28712 } as const;
 
+// Noms des messages
 export const RIDES = { request: 'rides.request', findOne: 'rides.find-one' } as const;
 export const PRICING = { estimate: 'pricing.estimate' } as const;
 
+// Forme des données échangées
 export interface RideRequest {
   riderId: string;
   pickup: string;
@@ -148,6 +151,8 @@ export interface PriceEstimate {
 }
 ```
 ````
+
+> ⚖️ **Un seul fichier pour trois sortes de choses.** Ce contrat mêle des **réglages** (les ports, qui changent d'un environnement à l'autre), les **noms des messages** et la **forme des données**. On le garde en un fichier pour avancer. Dans un vrai projet, on le découpe, par exemple en `settings.ts`, `messages.ts` et `types.ts` que réexporte `index.ts`, pour que chaque fichier n'ait qu'une raison de changer (le principe de responsabilité unique, le S de SOLID) ; et les réglages viennent plutôt de variables d'environnement.
 
 Le contrôle compile la bibliothèque et cherche les noms des messages :
 
