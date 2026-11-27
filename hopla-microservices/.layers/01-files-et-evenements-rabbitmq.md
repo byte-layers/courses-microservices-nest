@@ -86,6 +86,14 @@ Créez l'application, et retirez ses exemples de tests :
 cd ~/byte-layers/microservices/hopla && npx nest g app invoicing && rm apps/invoicing/src/*.spec.ts && rm -r apps/invoicing/test
 ```
 
+> 🔍 **Comprendre la commande**
+>
+> | Morceau | Rôle |
+> |---|---|
+> | `npx nest g app invoicing` | la CLI de Nest ajoute une application au monorepo : le dossier `apps/invoicing` (un `main.ts`, un module, un contrôleur, un service) et son entrée dans `nest-cli.json`, pour que `nest start invoicing` sache la lancer |
+> | `rm apps/invoicing/src/*.spec.ts` | supprime le test d'exemple du contrôleur, qui ne correspondra plus au code |
+> | `rm -r apps/invoicing/test` | supprime le dossier de tests de bout en bout d'exemple |
+
 🚧 **À écrire** : ajoutez au contrat, `libs/contracts/src/index.ts`, l'adresse de RabbitMQ, le nom de la file, le nom du message et la forme de ses données :
 
 ```ts
