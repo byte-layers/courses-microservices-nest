@@ -364,10 +364,12 @@ import { PORTS } from '@hopla/contracts';
 import { PricingModule } from './pricing.module.js';
 
 const app = await NestFactory.createMicroservice<MicroserviceOptions>(PricingModule, {
-  transport: /* TODO : le transport TCP, pris dans l'énumération Transport */,
+  // TODO : le transport TCP, pris dans l'énumération Transport
+  transport: /* TODO */,
   options: {
     host: process.env.PRICING_HOST ?? '127.0.0.1',
-    // TODO : la variable PRICING_PORT convertie avec Number(…), sinon PORTS.pricing
+    // TODO : la variable PRICING_PORT convertie avec Number(…),
+    //        sinon PORTS.pricing
     port: /* TODO */,
   },
 });
@@ -423,12 +425,15 @@ import { PricingService } from './pricing.service.js';
 export class PricingController {
   constructor(private readonly pricingService: PricingService) {}
 
-  // TODO : @MessagePattern(…), avec le nom du message d'estimation, rangé dans PRICING
-  // TODO (paramètre) : les données du message, avec @Payload(), de type EstimateRequest
+  // TODO : @MessagePattern(…), avec le nom du message d'estimation,
+  //        rangé dans PRICING
+  // TODO (paramètre) : les données du message,
+  //                    avec @Payload(), de type EstimateRequest
   async estimate(/* TODO */): Promise<PriceEstimate> {
     // TODO : attendre avec sleep(…) PRICING_DELAY_MS millisecondes,
     //        convertie avec Number(…), 0 par défaut
-    // TODO : renvoyer this.pricingService.estimate(…), avec la distance reçue
+    // TODO : renvoyer this.pricingService.estimate(…),
+    //        avec la distance reçue
   }
 }
 ```
@@ -761,8 +766,9 @@ const estimate = await lastValueFrom(
   // TODO (arguments de send) : le nom du message, rangé dans PRICING,
   //                            puis les données : la distance de la demande
   this.pricing.send<PriceEstimate, EstimateRequest>(/* TODO */).pipe(
-    // TODO : timeout(…) : échouer si aucune réponse n'arrive en 2 secondes
-    // TODO : catchError(…) : intercepter l'échec et le relancer avec throwError,
+    // TODO : timeout(…) : échouer sans réponse en 2 secondes
+    // TODO : catchError(…) : intercepter l'échec,
+    //        et le relancer avec throwError,
     //        en RpcException construite avec pricingFailure(err)
   ),
 );
@@ -1005,21 +1011,25 @@ import { toHttpError } from './to-http-error.js';
 
 @Controller('rides')
 export class RidesController {
-  // TODO : un constructeur qui injecte le client avec @Inject('RIDES_CLIENT'),
+  // TODO : un constructeur qui injecte le client
+  //        avec @Inject('RIDES_CLIENT'),
   //        dans une propriété privée rides de type ClientProxy
 
-  // TODO : @Post(), sans argument : la route /rides vient de @Controller('rides')
-  // TODO (paramètre) : le corps de la requête, avec @Body(), de type RideRequest
+  // TODO : @Post(), sans argument :
+  //        la route /rides vient de @Controller('rides')
+  // TODO (paramètre) : le corps de la requête,
+  //                    avec @Body(), de type RideRequest
   request(/* TODO */): Observable<Ride> {
-    // TODO : renvoyer this.rides.send(…) avec le message RIDES.request et le corps,
-    //        puis .pipe(toHttpError())
+    // TODO : renvoyer this.rides.send(…) avec le message RIDES.request
+    //        et le corps, puis .pipe(toHttpError())
   }
 
   // TODO : @Get(…), avec la fin de route ':id'
-  // TODO (paramètre) : le morceau :id de l'URL, avec @Param('id'), de type string
+  // TODO (paramètre) : le morceau :id de l'URL,
+  //                    avec @Param('id'), de type string
   findOne(/* TODO */): Observable<Ride> {
-    // TODO : renvoyer this.rides.send(…) avec le message RIDES.findOne et l'identifiant,
-    //        puis .pipe(toHttpError())
+    // TODO : renvoyer this.rides.send(…) avec le message RIDES.findOne
+    //        et l'identifiant, puis .pipe(toHttpError())
   }
 }
 ```
