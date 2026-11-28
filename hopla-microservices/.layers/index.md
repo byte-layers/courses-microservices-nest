@@ -49,7 +49,7 @@ Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code v
 
 **Ce qu'il faut** :
 
-- **Node.js 24.15 ou plus récent** (les générateurs de la CLI Nest l'exigent ; testé avec 24.18) et **Git** ;
+- **Node.js 24** (24.15 ou plus récent ; la doc de Nest accepte aussi 22.22.3+ et 26+ pour ses générateurs ; testé avec 24.18) et **Git** ;
 - un terminal où ouvrir six onglets en même temps (un par service, plus un pour les commandes), et `curl` ;
 - **Docker** à partir de l'étape 01 ;
 - un éditeur de code, par exemple VS Code.

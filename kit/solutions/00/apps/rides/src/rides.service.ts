@@ -35,6 +35,7 @@ export class RidesService {
   }
 }
 
+// Traduit l'échec d'un appel à pricing en { status, message }.
 function pricingFailure(err: unknown) {
   const e = err as { name?: string; code?: string; status?: number; message?: string };
   if (typeof e.status === 'number') return { status: e.status, message: e.message };

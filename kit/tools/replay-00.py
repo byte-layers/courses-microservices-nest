@@ -59,12 +59,13 @@ try:
     for sec in sections:
         title = sec.splitlines()[0]; num = title.split(' ')[0]; print('==', title)
         if num == '00.10': stop('pricing')  # « arrêtez pricing avec Ctrl+C »
-        execs = 0
+        execs = 0; verifies = 0
         for m in FENCE.finditer(sec):
             kind, body = m[2], m[3]; n += 1; block = f'{STEP}#{n}'; played.append(block)
             label = re.match(r'label: "(.*)"\n---\n', body); body = body.split('\n---\n', 1)[-1] if label else body
             if kind == 'verify':
-                if num == '00.11': start('pricing', 'cd ~/byte-layers/microservices/hopla && npx nest start pricing --watch')
+                verifies += 1
+                if num == '00.11' and verifies == 2: start('pricing', 'cd ~/byte-layers/microservices/hopla && npx nest start pricing --watch')
                 c, out, _ = sh(body); check('verify : ' + (out.splitlines()[-1][:120] if out else ''), c == 0, block)
                 continue
             execs += 1
@@ -72,7 +73,6 @@ try:
             if num == '00.6' and execs == 2: learner_writes('apps/pricing/src/main.ts', 'apps/pricing/src/pricing.controller.ts')
             if num == '00.7' and execs == 1: learner_writes('apps/rides/src/main.ts', 'apps/rides/src/rides.controller.ts', 'apps/rides/src/rides.module.ts')
             if num == '00.7' and execs == 2: learner_writes('apps/rides/src/rides.service.ts')
-            if num == '00.8' and execs == 2: learner_writes('apps/gateway/src/app.module.ts')
             if label and 'laisser tourner' in label[1]:
                 name = label[1].split(' ')[0]; check(f'démarre {label[1]}', start(name, body), block); continue
             body = body.replace('<id>', last_id) if '<id>' in body else body
@@ -84,7 +84,7 @@ try:
             elif num == '00.6' and 'tcp.mjs 28712' in body: check('1210 centimes', '"priceCents":1210' in out, block)
             if num == '00.7' and 'tcp.mjs 28711' in body: check('rides renvoie la course avec son prix', '"priceCents":1210' in out, block)
             if num == '00.8' and execs == 1: check('le contrôleur généré est déclaré dans le module', 'RidesController' in open(os.path.join(HOPLA, 'apps/gateway/src/app.module.ts')).read(), block)
-            if num == '00.8' and execs == 2: learner_writes('apps/gateway/src/rides.controller.ts', 'apps/gateway/src/main.ts')
+            if num == '00.8' and execs == 2: learner_writes('apps/gateway/src/app.module.ts', 'apps/gateway/src/to-http-error.ts', 'apps/gateway/src/rides.controller.ts', 'apps/gateway/src/main.ts')
             if num == '00.9' and 'POST' in body and 'distanceKm":8' in body: check('201 avec le prix', out.endswith('201') and '"priceCents":1210' in out, block)
             if num == '00.9' and '/rides/abc' in body: check('200 puis 404', ' 200\n' in out + '\n' and out.endswith('404'), block)
             if num == '00.9' and 'POST' in body and 'distanceKm' not in body.split("-d '")[1]: check('400 venu de pricing', out.endswith('400'), block)
