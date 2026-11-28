@@ -281,6 +281,8 @@ Le prix est en **centimes** (`priceCents`), un entier : on évite ainsi les erre
 
 Le nom d'un message est une simple chaîne. Le préfixer par le service qui le reçoit (`rides.`, `pricing.`) évite les collisions quand les services se multiplient. **`as const`** fait garder à TypeScript la valeur exacte (`'rides.request'`) plutôt que le type `string` : une faute de frappe dans un nom devient une erreur de compilation au lieu d'un message que personne ne reçoit.
 
+📖 [Les assertions `as const` de TypeScript](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-3-4.html#const-assertions).
+
 ```hint
 Les clés d'un objet se séparent par une virgule : `{ request: 'rides.request', findOne: '…' }`. `PRICING` s'écrit comme `RIDES`, sur une ligne : `export const PRICING = { … } as const;`.
 ```
@@ -365,13 +367,16 @@ const app = await NestFactory.createMicroservice<MicroserviceOptions>(PricingMod
   transport: /* TODO : le transport TCP, pris dans l'énumération Transport */,
   options: {
     host: process.env.PRICING_HOST ?? '127.0.0.1',
-    port: /* TODO : la variable PRICING_PORT, ou le port de pricing du contrat */,
+    // TODO : la variable PRICING_PORT convertie avec Number(…), sinon PORTS.pricing
+    port: /* TODO */,
   },
 });
 await app.listen();
 ```
 
 L'adresse se lit dans des variables d'environnement, avec une valeur par défaut : l'étape 05 s'en servira pour lancer les services en conteneurs. Une variable d'environnement est toujours une chaîne, alors que le port attendu est un nombre. `127.0.0.1` limite l'écoute à votre machine : personne d'autre ne peut joindre le service.
+
+📖 [Créer un microservice : `createMicroservice` et ses options](https://docs.nestjs.com/microservices/basics#getting-started).
 
 ```hint
 Le transport s'écrit avec l'énumération `Transport`, importée en tête du fichier. Pour le port, lisez `process.env.PRICING_PORT`, prenez `PORTS.pricing` s'il est absent (`??`), et convertissez le tout avec `Number(…)`.
@@ -418,15 +423,19 @@ import { PricingService } from './pricing.service.js';
 export class PricingController {
   constructor(private readonly pricingService: PricingService) {}
 
-  // TODO : le décorateur qui associe la méthode au message d'estimation du contrat
-  async estimate(/* TODO : les données du message */): Promise<PriceEstimate> {
-    // TODO : attendre PRICING_DELAY_MS millisecondes (0 par défaut)
-    // TODO : renvoyer le prix calculé par le service
+  // TODO : @MessagePattern(…), avec le nom du message d'estimation, rangé dans PRICING
+  // TODO (paramètre) : les données du message, avec @Payload(), de type EstimateRequest
+  async estimate(/* TODO */): Promise<PriceEstimate> {
+    // TODO : attendre avec sleep(…) PRICING_DELAY_MS millisecondes,
+    //        convertie avec Number(…), 0 par défaut
+    // TODO : renvoyer this.pricingService.estimate(…), avec la distance reçue
   }
 }
 ```
 
 Le module `pricing.module.ts` déclare déjà le contrôleur et le service : rien à y changer.
+
+📖 [`@MessagePattern` et `@Payload` : le mode requête-réponse](https://docs.nestjs.com/microservices/basics#request-response) · [Les motifs de messages](https://docs.nestjs.com/microservices/basics#message-and-event-patterns) · [Les fournisseurs et l'injection de dépendances](https://docs.nestjs.com/providers#dependency-injection).
 
 ```hint
 Le décorateur reçoit le nom du message : `PRICING.estimate`. Le paramètre est décoré par `@Payload()` et typé `EstimateRequest` ; la distance se lit dans son champ `distanceKm`. Comme pour le port, la variable d'environnement est une chaîne à convertir avec `Number(…)`, avec `0` par défaut.
@@ -480,7 +489,7 @@ Une erreur de compilation s'affiche à la même place, avec le fichier et la lig
 
 ### Voir passer un message
 
-`curl` ne sert à rien ici : `pricing` ne parle pas HTTP, mais le protocole TCP de Nest. Pour l'interroger comme le ferait un autre service, et voir ce qui circule sur la connexion, le lab fournit un petit client écrit sans Nest, avec le module `net` de Node. Le bloc suivant le crée dans `tools/tcp.mjs` :
+`curl` ne sert à rien ici : `pricing` ne parle pas HTTP, mais le protocole TCP de Nest. Pour l'interroger comme le ferait un autre service, et voir ce qui circule sur la connexion, le lab fournit un petit client écrit sans Nest, avec le module `net` de Node (📖 [Parler à un microservice Nest depuis autre chose que Nest](https://docs.nestjs.com/microservices/basics#talking-to-a-server-that-is-not-nest)). Le bloc suivant le crée dans `tools/tcp.mjs` :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && mkdir -p tools && cat > tools/tcp.mjs <<'EOF'
@@ -575,6 +584,8 @@ Cette partie est volontairement moins guidée : vous avez écrit les mêmes piè
 
 Le contrôleur ne compile pas tant que le service n'a pas ces deux méthodes : vous complétez le service juste après.
 
+📖 [Le mode requête-réponse](https://docs.nestjs.com/microservices/basics#request-response) · [Les erreurs d'un microservice : `RpcException`](https://docs.nestjs.com/microservices/exception-filters).
+
 ```hint
 Le `main.ts` est celui de `pricing`, où `Pricing`, `PRICING` et `pricing` deviennent `Rides`, `RIDES` et `rides`. Dans le contrôleur, les deux noms de messages sont dans l'objet `RIDES` du contrat. Le paramètre de `findOne` est décoré par `@Payload()` comme celui de `request` : les données du message sont ici une simple chaîne.
 ```
@@ -654,6 +665,8 @@ import { RidesService } from './rides.service.js';
 })
 export class RidesModule {}
 ```
+
+📖 [Déclarer un client : `ClientsModule.register`](https://docs.nestjs.com/microservices/basics#client-producer-class).
 
 ```hint
 Les deux trous prennent les mêmes valeurs que dans le `main.ts` de `pricing` : c'est la même adresse, vue de l'autre côté.
@@ -745,9 +758,12 @@ L'appel lui-même tient en une expression, mais chaque morceau a un rôle. `send
 
 ```ts
 const estimate = await lastValueFrom(
-  this.pricing.send<PriceEstimate, EstimateRequest>(/* TODO : le nom du message, puis les données */).pipe(
-    // TODO : échouer si aucune réponse n'arrive en 2 secondes
-    // TODO : intercepter l'échec et le relancer comme une RpcException, traduit par pricingFailure
+  // TODO (arguments de send) : le nom du message, rangé dans PRICING,
+  //                            puis les données : la distance de la demande
+  this.pricing.send<PriceEstimate, EstimateRequest>(/* TODO */).pipe(
+    // TODO : timeout(…) : échouer si aucune réponse n'arrive en 2 secondes
+    // TODO : catchError(…) : intercepter l'échec et le relancer avec throwError,
+    //        en RpcException construite avec pricingFailure(err)
   ),
 );
 ```
@@ -768,6 +784,8 @@ const estimate = await lastValueFrom(
 3. Dans l'objet `ride`, remplacez `priceCents: 0` par le prix reçu.
 
 > ⚖️ **Des noms et un délai écrits en dur.** Le nom `'PRICING_CLIENT'` est répété dans le module et dans le service : une faute de frappe d'un côté, et Nest ne trouve plus le client. Dans un vrai projet, on le range dans une constante exportée, comme les noms des messages du contrat. Les 2 secondes sont écrites dans le code pour rester lisibles. En vrai, ce délai se règle par configuration, et chaque maillon a le sien, plus court que celui de son appelant : si la gateway abandonne au bout d'une seconde, attendre `pricing` deux secondes ne sert à rien.
+
+📖 [Envoyer un message : `send`](https://docs.nestjs.com/microservices/basics#sending-messages) · [Gérer les délais : `timeout`](https://docs.nestjs.com/microservices/basics#handling-timeouts) · [Injecter par un nom : `@Inject`](https://docs.nestjs.com/fundamentals/custom-providers#non-class-based-provider-tokens).
 
 ```hint
 Le constructeur s'écrit avec le nom du client entre les parenthèses de `@Inject(…)`, devant `private readonly pricing: ClientProxy`. Dans `send`, le nom vient de `PRICING` et les données s'écrivent `{ distanceKm: data.distanceKm }`. Dans `pipe`, `timeout(2000)`, puis `catchError` reçoit l'erreur `err` et renvoie `throwError(() => new RpcException(…))`. Le prix reçu est dans le champ `priceCents` de `estimate`.
@@ -833,7 +851,7 @@ echo "$R" | grep -q 'injoignable' && { echo "rides ne joint pas pricing : vérif
 echo "Réponse inattendue de rides : $R"; exit 1
 ```
 
-📖 [Le client d'un microservice : `ClientsModule` et `send`](https://docs.nestjs.com/microservices/basics#client) · [Les opérateurs RxJS `timeout`](https://rxjs.dev/api/operators/timeout) et [`catchError`](https://rxjs.dev/api/operators/catchError).
+📖 [Le client d'un microservice : `ClientsModule` et `send`](https://docs.nestjs.com/microservices/basics#client-producer-class) · [Les opérateurs RxJS `timeout`](https://rxjs.dev/api/operators/timeout) et [`catchError`](https://rxjs.dev/api/operators/catchError).
 
 ## 00.8 - La gateway, seule porte HTTP
 
@@ -875,6 +893,8 @@ Ouvrez `apps/gateway/src/app.module.ts`. Il déclare encore `AppController` et `
 - ne mentionne plus `AppController` ni `AppService` (ni leurs imports) ;
 - déclare un client nommé `'RIDES_CLIENT'` vers `rides`, sur l'adresse lue dans `RIDES_HOST` et `RIDES_PORT`, avec le port de `rides` du contrat par défaut ;
 - garde `RidesController` comme seul contrôleur.
+
+📖 [Déclarer un client : `ClientsModule.register`](https://docs.nestjs.com/microservices/basics#client-producer-class).
 
 ```hint
 C'est la déclaration du module de `rides` (section 00.7), avec un autre nom et l'adresse de `rides`. La gateway n'a pas de service à elle : le tableau `providers` disparaît.
@@ -938,12 +958,16 @@ export function toHttpError<T>() {
     source.pipe(
       catchError((err: { status?: number; message?: string; code?: string }) => {
         // TODO : le statut, celui de l'erreur s'il est un nombre, sinon 502
-        // TODO : le message, celui de l'erreur si elle a un statut, sinon « service injoignable (code) »
-        // TODO : relancer une HttpException avec { statusCode, message } et le statut
+        // TODO : le message, celui de l'erreur si elle a un statut,
+        //        sinon « service injoignable (code) »
+        // TODO : relancer avec throwError une HttpException :
+        //        le corps { statusCode, message }, puis le statut
       }),
     );
 }
 ```
+
+📖 [Lever une erreur HTTP : `HttpException`](https://docs.nestjs.com/exception-filters#throwing-standard-exceptions) · [Les exceptions HTTP de Nest](https://docs.nestjs.com/exception-filters#built-in-http-exceptions).
 
 ```hint
 `typeof err.status === 'number'` teste si l'erreur porte un statut. Le code réseau est dans `err.code` (ou, à défaut, `err.message`). La relance s'écrit comme dans `rides`, avec `throwError(() => new HttpException(…))` : le premier argument est le corps de la réponse, le second le statut.
@@ -981,22 +1005,29 @@ import { toHttpError } from './to-http-error.js';
 
 @Controller('rides')
 export class RidesController {
-  // TODO : injecter le client RIDES_CLIENT dans une propriété privée rides
+  // TODO : un constructeur qui injecte le client avec @Inject('RIDES_CLIENT'),
+  //        dans une propriété privée rides de type ClientProxy
 
-  // TODO : le décorateur de POST /rides
-  request(/* TODO : le corps de la requête, une RideRequest */): Observable<Ride> {
-    // TODO : envoyer le corps à rides, en message de demande de course, puis traduire l'erreur
+  // TODO : @Post(), sans argument : la route /rides vient de @Controller('rides')
+  // TODO (paramètre) : le corps de la requête, avec @Body(), de type RideRequest
+  request(/* TODO */): Observable<Ride> {
+    // TODO : renvoyer this.rides.send(…) avec le message RIDES.request et le corps,
+    //        puis .pipe(toHttpError())
   }
 
-  // TODO : le décorateur de GET /rides/:id
-  findOne(/* TODO : le morceau :id de l'URL */): Observable<Ride> {
-    // TODO : envoyer l'identifiant à rides, en message de lecture, puis traduire l'erreur
+  // TODO : @Get(…), avec la fin de route ':id'
+  // TODO (paramètre) : le morceau :id de l'URL, avec @Param('id'), de type string
+  findOne(/* TODO */): Observable<Ride> {
+    // TODO : renvoyer this.rides.send(…) avec le message RIDES.findOne et l'identifiant,
+    //        puis .pipe(toHttpError())
   }
 }
 ```
 
+📖 [Les routes : `@Controller`, `@Post`, `@Get`](https://docs.nestjs.com/controllers#routing) · [Le corps de la requête : `@Body`](https://docs.nestjs.com/controllers#request-payloads) · [Les paramètres de route : `@Param`](https://docs.nestjs.com/controllers#route-parameters) · [L'objet requête et ses décorateurs](https://docs.nestjs.com/controllers#request-object) · [Renvoyer un `Observable`](https://docs.nestjs.com/controllers#asynchronicity).
+
 ```hint
-L'injection est celle du service de `rides`, avec le nom `'RIDES_CLIENT'`. Les paramètres s'écrivent `@Body() body: RideRequest` et `@Param('id') id: string`. Chaque méthode renvoie `this.rides.send<…>(nom, données)` suivi de `.pipe(toHttpError())` ; les noms des messages sont dans `RIDES`.
+Le constructeur s'écrit comme celui du service de `rides` : `constructor(@Inject('RIDES_CLIENT') private readonly rides: ClientProxy) {}`. Un paramètre décoré s'écrit décorateur, nom, type : `@Body() body: RideRequest`. `send` prend les types de la réponse et des données, comme dans `rides` : `this.rides.send<Ride, RideRequest>(…)`.
 ```
 
 ````solution
@@ -1032,6 +1063,8 @@ Le `main.ts` de la gateway écoute encore sur le port 3000, sur toutes les adres
 
 🚧 **À écrire** : dans `apps/gateway/src/main.ts`, remplacez le contenu par un démarrage qui crée l'application HTTP (`NestFactory.create`, comme avant) et l'écoute avec `app.listen(port, adresse)`, l'un lu dans `GATEWAY_PORT` (le port de la gateway du contrat par défaut), l'autre dans `GATEWAY_HOST` (`127.0.0.1` par défaut).
 
+📖 [Démarrer une application HTTP : `NestFactory.create` et `listen`](https://docs.nestjs.com/first-steps).
+
 ```hint
 `app.listen` prend le port puis l'adresse : `Number(process.env.GATEWAY_PORT ?? PORTS.gateway)`, puis `process.env.GATEWAY_HOST ?? '127.0.0.1'`. N'oubliez pas d'importer `PORTS` depuis `@hopla/contracts`.
 ```
@@ -1058,7 +1091,7 @@ npx tsc --noEmit -p apps/gateway/tsconfig.app.json || { echo "La gateway ne comp
 echo "La gateway compile."
 ```
 
-📖 [Les contrôleurs HTTP de Nest](https://docs.nestjs.com/controllers) · [L'injection d'un client](https://docs.nestjs.com/microservices/basics#client).
+📖 [Les contrôleurs HTTP de Nest](https://docs.nestjs.com/controllers) · [L'injection d'un client](https://docs.nestjs.com/microservices/basics#client-producer-class).
 
 ## 00.9 - Lancer la gateway et demander une course
 
