@@ -13,6 +13,18 @@ requires: "0.8.0"
 options:
   allowManualProgress: false
   autoCompleteOnNext: unverifiable
+contract:
+  goal: "Apprendre à créer une application micro-services NestJS avec les patterns d'architecture d'usage et les third parties nécessaires"
+  goal_verbs: [install, create, configure, run, connect, observe]
+  level: intermediate
+  profile: [learner, professional]
+  knows: ["TypeScript", "les frameworks web", "Node.js", "npm", "Docker"]
+  subject: ["micro-services", "patterns d'architecture micro-services", "NestJS : CLI, monorepo et transports", "third parties : RabbitMQ, Kafka, Kong, Consul, Keycloak…"]
+  scaffold: from-scratch
+  scaffold_reason: "Savoir créer le projet Nest et comprendre la structure du monorepo et son rôle fait partie de l'objectif. Les configurations propres aux third parties (Kafka, Keycloak…) sont fournies toutes prêtes et vulgarisées rapidement, tant que ça reste digeste : ce n'est pas le cœur du lab, mais c'est nécessaire. Quand c'est possible, un élément de référence à observer, puis l'apprenant fait le sien, avec des renvois à la doc officielle."
+  delivery: platform
+  validated_by: boris
+  validated_on: 2026-11-28
 ---
 
 **Hopla** est une application de VTC : un passager demande une course, l'application calcule son prix, trouve un chauffeur, suit le trajet et encaisse le paiement. Dans ce lab, vous la construisez sous forme de **micro-services** NestJS, de petits programmes indépendants qui se parlent par le réseau, et vous ajoutez à chaque étape une brique qu'on retrouve dans les architectures de ce type.
