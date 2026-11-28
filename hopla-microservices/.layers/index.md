@@ -29,7 +29,7 @@ contract:
 
 **Hopla** est une application de VTC : un passager demande une course, l'application calcule son prix, trouve un chauffeur, suit le trajet et encaisse le paiement. Dans ce lab, vous la construisez sous forme de **micro-services** NestJS, de petits programmes indépendants qui se parlent par le réseau, et vous ajoutez à chaque étape une brique qu'on retrouve dans les architectures de ce type.
 
-Vous écrivez le code vous-même, partie par partie, avec des indices et une solution pour chacune. Le projet grandit d'une étape à l'autre, mais **chaque étape peut se faire seule** : l'état de fin de chaque étape est fourni, et se copie en une commande.
+Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code vous-même, partie par partie, avec des indices et une solution pour chacune : ce qui est nouveau est guidé, ce qui se répète est à vous. Les configurations des outils tiers (RabbitMQ, Kafka…) sont fournies toutes prêtes et expliquées : elles sont nécessaires, mais ne sont pas le cœur du lab. Le projet grandit d'une étape à l'autre, mais **chaque étape peut se faire seule** : l'état de fin de chaque étape est fourni, et se copie en une commande.
 
 **Pourquoi NestJS ?** Avant de se lancer, l'équipe Hopla a comparé plusieurs façons d'écrire des micro-services en JavaScript : Express ou Fastify seuls, Moleculer, NestJS. Ses critères : TypeScript, une même structure pour tous les services, et des transports prêts à l'emploi (TCP, RabbitMQ, Kafka…) derrière une seule API. NestJS a retenu son attention.
 
@@ -45,11 +45,11 @@ Vous écrivez le code vous-même, partie par partie, avec des indices et une sol
 | 07 | Une base par service, choisie selon son besoin (PostgreSQL, MongoDB) | à venir |
 | 08 | Facultatif : déployer sur un orchestrateur (Docker Swarm) | à venir |
 
-**Prérequis** : avoir déjà utilisé un framework, JavaScript de préférence (Express, NestJS, Angular…). Si NestJS est nouveau pour vous, ses [premiers pas](https://docs.nestjs.com/first-steps) suffisent : modules, contrôleurs, services.
+**Prérequis** : TypeScript, Node.js et npm, Docker, et l'habitude d'au moins un framework web (Express, Angular, Spring…). NestJS n'est pas un prérequis : sa CLI, la structure d'un projet et ses décorateurs sont expliqués à leur première apparition. Les micro-services, leurs patterns et les outils tiers qui vont avec sont le sujet du lab.
 
 **Ce qu'il faut** :
 
-- **Node.js 24** (testé avec 24.18) et **Git** ;
+- **Node.js 24.15 ou plus récent** (les générateurs de la CLI Nest l'exigent ; testé avec 24.18) et **Git** ;
 - un terminal où ouvrir six onglets en même temps (un par service, plus un pour les commandes), et `curl` ;
 - **Docker** à partir de l'étape 01 ;
 - un éditeur de code, par exemple VS Code.

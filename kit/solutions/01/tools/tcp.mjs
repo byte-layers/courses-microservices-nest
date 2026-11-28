@@ -1,5 +1,5 @@
 // Envoie un message à un microservice Nest en TCP, sans passer par Nest.
-// Usage : node tools/tcp.mjs <port> <motif> '<données JSON>'
+// Usage : node tools/tcp.mjs <port> <nom du message> '<données JSON>'
 import { connect } from 'node:net';
 
 const [port, pattern, data = 'null'] = process.argv.slice(2);

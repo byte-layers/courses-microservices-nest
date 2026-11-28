@@ -1,97 +1,31 @@
 ---
 title: "00 - Trois services qui se parlent en TCP"
-description: "Installer le projet Hopla, comprendre ses trois services et le contrat qu'ils partagent, les lancer, puis brancher le calcul du prix : un service qui répond à un message, un autre qui l'appelle. Observer enfin ce que devient une demande de course quand la tarification tombe ou ralentit."
+description: "Créer de zéro un monorepo NestJS de trois services : une gateway HTTP, et deux microservices, rides et pricing, qui échangent des messages en TCP. Construire pricing pas à pas comme service de référence, écrire rides et la gateway sur son modèle, puis observer ce que devient une demande de course quand pricing tombe ou ralentit."
 ---
 
-Dans cette première étape, vous installez Hopla et vous le faites tourner : trois services NestJS, dont un seul est ouvert aux clients. Il manque une chose, le prix des courses, et c'est vous qui le branchez : un service répond à une question, un autre la lui pose. Vous finissez par observer ce qui arrive à une demande de course quand le service de tarification s'arrête ou ralentit, le défaut que les étapes suivantes viendront corriger.
+Dans cette première étape, vous créez Hopla de zéro : trois services NestJS, chacun dans son processus. Le client ne parle qu'à la **gateway**, en HTTP ; la gateway transmet la demande au service des courses, `rides`, qui demande le prix au service de tarification, `pricing`. Entre les services, pas de HTTP : des **messages** sur une connexion **TCP**. Vous finissez par observer ce qui arrive à une demande de course quand `pricing` s'arrête ou ralentit, le défaut que les étapes suivantes viendront corriger.
 
-> **Contrat de niveau.** Vous êtes à l'aise en TypeScript et vous avez déjà écrit une petite API NestJS : un module, un contrôleur, un service injecté. Ce qui est propre aux micro-services (le transport TCP de Nest, les messages, le client qui appelle un autre service, les erreurs entre services) est expliqué avant d'être utilisé. Chaque geste sur un fichier est écrit en toutes lettres.
+> **Contrat de niveau.** Vous connaissez TypeScript, Node.js, npm et au moins un framework web. NestJS n'est pas un prérequis : sa CLI, la structure d'un projet et ses décorateurs sont expliqués à leur première apparition. Ce qui est propre aux micro-services (le transport TCP de Nest, les messages, le client qui appelle un autre service, les erreurs entre services) est le sujet du lab.
 
-Les sections 00.1 à 00.7 sont un **support** : chaque geste est un bloc `exec` que le bouton ▶ lance, et vous pouvez les jouer sans tout comprendre avant de lire les explications. Les sections 00.8 et 00.9 sont l'**exercice** : vous écrivez le code, avec des indices et une solution en recours. Les sections 00.10 et 00.11 sont des expériences à observer.
+Le guidage suit une règle simple : **ce qui est nouveau est guidé, ce qui se répète est à vous**. `pricing` est le service de référence, construit pas à pas (00.6). `rides` et la gateway reprennent son motif : ces parties-là sont moins guidées, avec un indice et une solution en recours. Les sections 00.1 et 00.5 sont du **support** (vérifier l'outil, poser le contrat fourni) ; 00.10 et 00.11 sont des expériences à observer.
 
 ## 00.1 - Vérifier Node et Git
 
-Le projet utilise NestJS 12, qui demande au moins Node 22.12 ; le lab est testé avec Node 24. Ce contrôle vérifie la version de Node et la présence de Git :
+D'après la [documentation de Nest](https://docs.nestjs.com/first-steps), faire tourner une application Nest demande Node 20.19 ou plus récent, mais les générateurs de la CLI (`nest new`, `nest generate`), que vous utilisez dès la section suivante, demandent Node **22.22.3+, 24.15+ ou 26+**. Le lab est testé avec Node 24. Ce contrôle vérifie la version de Node et la présence de Git :
 
 ```verify
-node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 12) ? 0 : 1)' || { echo "Node $(node -v) est trop ancien : installez Node 22.12 ou plus récent (24 recommandé)."; exit 1; }
+node -e 'const [a, b, c] = process.versions.node.split(".").map(Number); const ok = a >= 26 || (a === 24 && b >= 15) || (a === 22 && (b > 22 || (b === 22 && c >= 3))); process.exit(ok ? 0 : 1)' || { echo "Node $(node -v) ne suffit pas aux générateurs de Nest : installez Node 24 (24.15 ou plus récent)."; exit 1; }
 git --version >/dev/null 2>&1 || { echo "Git n'est pas installé : installez-le puis rouvrez le terminal."; exit 1; }
-echo "Node $(node -v) et Git sont disponibles."
+echo "Node $(node -v) et Git sont prêts."
 ```
 
-Si votre Node est trop ancien, installez la version 24 depuis [nodejs.org](https://nodejs.org/en/download), ou avec un gestionnaire de versions comme `nvm` (`nvm install 24`).
+Si votre Node ne suffit pas, installez la version 24 depuis [nodejs.org](https://nodejs.org/en/download), ou avec un gestionnaire de versions comme `nvm` (`nvm install 24`).
 
-## 00.2 - Cloner le kit du lab
+## 00.2 - Ce que vous allez construire
 
-Le kit regroupe ce que le lab vous fournit : le projet de départ (`kit/app`), l'état de fin de chaque étape (`kit/solutions`) et le script de rattrapage (`kit/catch-up.sh`). Clonez le dépôt dans `~/byte-layers/microservices/course`, sauf s'il est déjà là :
+Un **micro-service** est un programme qui fait une seule partie du métier, dans son propre processus, et qui parle aux autres par le réseau. On découpe ainsi une application pour que chaque partie puisse évoluer, être déployée et monter en charge sans les autres ; en échange, chaque appel entre deux parties traverse le réseau, et peut échouer. Ce lab vous montre les deux côtés.
 
-```exec
-[ -d ~/byte-layers/microservices/course/kit ] || git clone https://github.com/byte-layers/courses-microservices-nest ~/byte-layers/microservices/course
-```
-
-> 🔍 **Comprendre la commande**
->
-> | Morceau | Rôle |
-> |---|---|
-> | `[ -d ~/byte-layers/microservices/course/kit ]` | teste si le dossier `kit` existe déjà dans le clone |
-> | `\|\|` | n'exécute la suite que si le test a échoué : on ne clone pas deux fois |
-> | `git clone <adresse> <dossier>` | copie le dépôt dans le dossier donné, en créant les dossiers parents |
-
-Si le clone existait déjà d'une session précédente, mettez-le à jour avec `git -C ~/byte-layers/microservices/course pull`. Le contrôle suivant vérifie que le kit est en place :
-
-```verify
-C=~/byte-layers/microservices/course
-[ -f "$C/kit/app/package.json" ] && [ -f "$C/kit/catch-up.sh" ] || { echo "Le kit n'est pas dans $C : relancez la commande de la section 00.2."; exit 1; }
-echo "Le kit du lab est dans $C."
-```
-
-## 00.3 - Copier le projet et installer ses dépendances
-
-Votre projet ne doit pas vivre dans le clone : vous allez le modifier, et le clone doit rester intact pour les rattrapages. Copiez le projet de départ dans `~/byte-layers/microservices/hopla`, qui devient le vôtre :
-
-```exec
-mkdir -p ~/byte-layers/microservices/hopla && cp -R ~/byte-layers/microservices/course/kit/app/. ~/byte-layers/microservices/hopla/
-```
-
-> 🔍 **Comprendre la commande**
->
-> | Morceau | Rôle |
-> |---|---|
-> | `mkdir -p …/hopla` | crée le dossier du projet, sans erreur s'il existe déjà |
-> | `&&` | n'enchaîne que si la commande précédente a réussi |
-> | `cp -R …/kit/app/. …/hopla/` | copie récursivement le contenu de `kit/app`, fichiers cachés compris (le `.` final) |
-
-Parmi ces fichiers cachés, un `.gitignore` exclut de Git les dossiers produits par l'installation et la compilation (`node_modules`, `dist`). Ne relancez pas cette copie plus tard : elle écraserait vos modifications.
-
-Le projet est un **monorepo Nest** : un seul dépôt, un seul `package.json`, et plusieurs applications rangées sous `apps/` (`gateway`, `rides`, `pricing`), plus une bibliothèque partagée sous `libs/` (`contracts`). Le fichier `nest-cli.json` les déclare, pour que la CLI de Nest sache les compiler et les lancer une à une. Une seule commande installe les dépendances de tout le projet, avec les versions figées dans `package-lock.json` :
-
-```exec
-cd ~/byte-layers/microservices/hopla && npm install
-```
-
-Avec npm 11 (livré avec Node 24) sur macOS, l'installation finit par un avertissement `allow-scripts` qui cite `fsevents` : npm n'exécute plus les scripts d'installation des paquets sans votre accord. `fsevents` est un paquet facultatif, propre à macOS, dont le lab n'a pas besoin : vous pouvez ignorer l'avertissement.
-
-Faites enfin de ce dossier un dépôt Git, avec un premier commit. Le rattrapage écrase vos fichiers par l'état de fin d'étape : un commit vous permet de comparer (`git diff`) ou de revenir en arrière. L'option `-c` donne une identité de commit pour cette seule commande, au cas où Git n'en connaît pas encore.
-
-```exec
-cd ~/byte-layers/microservices/hopla && git init -q && git add -A && git -c user.name=Lab -c user.email=lab@example.com commit -q -m "Point de départ"
-```
-
-Le contrôle suivant vérifie la copie, l'installation et le commit :
-
-```verify
-D=~/byte-layers/microservices/hopla
-[ -f "$D/package.json" ] && [ -d "$D/apps/rides" ] || { echo "Le projet n'est pas copié dans $D : relancez la première commande de la section 00.3."; exit 1; }
-[ -d "$D/node_modules/@nestjs/microservices" ] || { echo "Les dépendances ne sont pas installées : lancez npm install dans $D."; exit 1; }
-(cd "$D" && git log --oneline | grep -q .) || { echo "Le dossier n'a pas de commit : relancez la dernière commande de la section 00.3."; exit 1; }
-echo "Le projet est copié, installé, et son premier commit est fait."
-```
-
-## 00.4 - Trois services et le transport TCP de Nest
-
-Un **micro-service** est un programme qui fait une seule partie du métier, avec son propre processus, et qui parle aux autres par le réseau. On découpe ainsi une application pour que chaque partie puisse évoluer, être déployée et monter en charge sans les autres ; en échange, chaque appel entre deux parties traverse le réseau, et peut échouer. Ce lab vous montre les deux côtés.
-
-Le point de départ de Hopla compte trois services. Le schéma suivant montre le trajet d'une demande de course tel qu'il sera à la fin de cette étape ; le dernier appel, de `rides` vers `pricing`, est celui que vous allez écrire :
+Hopla démarre avec trois services. Le schéma suivant montre le trajet d'une demande de course à la fin de cette étape :
 
 ```mermaid
 flowchart LR
@@ -106,40 +40,171 @@ flowchart LR
 | `rides` | les courses : crée une demande de course, la garde, la retrouve | messages TCP, port 28711 |
 | `pricing` | la tarification : calcule le prix d'une course à partir de sa distance | messages TCP, port 28712 |
 
-Pourquoi une gateway ? Les clients ne connaissent qu'une adresse, et les services restent derrière, sur des ports que personne d'autre n'appelle. Ici, `gateway` est un petit service frontal écrit avec Nest. À l'étape 03, un vrai produit de passerelle d'API, Kong, viendra se placer devant lui, avec les clés et les quotas par client.
+Pourquoi une gateway ? Les clients ne connaissent qu'une adresse, et les services restent derrière, sur des ports que personne d'autre n'appelle. Ici, la gateway est un petit service frontal écrit avec Nest. À l'étape 03, un vrai produit de passerelle d'API, Kong, viendra se placer devant lui, avec les clés et les quotas par client.
 
-Entre les services, Nest propose plusieurs **transports** : la manière dont un message voyage d'un service à l'autre. Ce point de départ utilise le plus simple, **TCP** : `rides` et `pricing` ne sont pas des serveurs HTTP mais des **microservices Nest**, qui écoutent des messages sur un port. Trois pièces font le travail :
+Entre les services, Nest propose plusieurs **transports** : la manière dont un message voyage d'un service à l'autre (TCP, Redis, RabbitMQ, Kafka, gRPC…). Cette étape utilise le plus simple, **TCP** : `rides` et `pricing` ne sont pas des serveurs HTTP mais des **microservices Nest**, qui écoutent des messages sur un port. Trois pièces font le travail, et vous les écrirez toutes :
 
 | Pièce | Où | Rôle |
 |---|---|---|
-| `NestFactory.createMicroservice(…, { transport: Transport.TCP })` | `main.ts` de `rides` et `pricing` | démarre le service en écoute TCP, sans serveur HTTP |
-| `@MessagePattern('nom.du.message')` | contrôleur du service appelé | désigne la méthode qui répond à ce message, comme `@Get()` désigne celle qui répond à une route |
-| `ClientProxy` et sa méthode `send(nom, données)` | service ou contrôleur appelant | envoie un message et renvoie la réponse sous forme d'`Observable` (RxJS) |
-
-Ouvrez `~/byte-layers/microservices/hopla/apps/pricing/src/main.ts` dans votre éditeur : vous y trouvez le premier de ces trois morceaux. L'adresse vient de variables d'environnement, avec le port du contrat (section suivante) par défaut :
-
-```ts
-const app = await NestFactory.createMicroservice<MicroserviceOptions>(PricingModule, {
-  transport: Transport.TCP,
-  options: {
-    host: process.env.PRICING_HOST ?? '127.0.0.1',
-    port: Number(process.env.PRICING_PORT ?? PORTS.pricing), // 28712
-  },
-});
-await app.listen();
-```
+| `NestFactory.createMicroservice(…, { transport: Transport.TCP })` | `main.ts` du service appelé | démarre le service en écoute TCP, sans serveur HTTP |
+| `@MessagePattern('nom.du.message')` | contrôleur du service appelé | désigne la méthode qui répond à ce message |
+| `ClientProxy` et sa méthode `send(nom, données)` | service appelant | envoie un message et renvoie la réponse sous forme d'`Observable` (RxJS) |
 
 `send` attend une réponse : c'est le mode **requête-réponse**, celui de cette étape. Nest a aussi un mode **événement**, `emit` d'un côté et `@EventPattern` de l'autre, où l'appelant n'attend rien ; l'étape 01 s'en sert.
 
-> 💡 **Remarque.** Le transport TCP de Nest est commode pour apprendre, mais son format est propre à Nest : aucune bibliothèque courante d'un autre langage ne le parle. En production, on choisit plutôt HTTP, gRPC ou un courtier de messages. Les étapes 01 et 02 passent à RabbitMQ et Kafka, et le code de vos contrôleurs changera très peu : c'est l'intérêt de l'abstraction des transports de Nest.
+> 💡 **Remarque.** Un message TCP de Nest ne porte que sa longueur, son nom, ses données et un identifiant : pas de ligne de requête ni d'en-têtes comme en HTTP, et le client garde sa connexion ouverte d'un message à l'autre. Entre des services qui s'appellent des milliers de fois, les messages sont donc plus petits, et chaque appel un peu plus rapide. En contrepartie, ce format est propre à Nest : aucune bibliothèque courante d'un autre langage ne le parle. En production, on choisit plutôt gRPC, qui garde cet avantage avec un format standard, HTTP, ou un courtier de messages. Les étapes 01 et 02 passent à RabbitMQ et Kafka, et le code de vos contrôleurs changera très peu : c'est l'intérêt de l'abstraction des transports de Nest.
 
-📖 [Les micro-services avec NestJS](https://docs.nestjs.com/microservices/basics) · [Le transport TCP](https://docs.nestjs.com/microservices/basics#getting-started).
+📖 [Les micro-services avec NestJS](https://docs.nestjs.com/microservices/basics).
+
+## 00.3 - Créer le projet avec la CLI de Nest
+
+<!-- goal: install, create, observe -->
+
+On crée d'abord un projet Nest classique, qui deviendra la gateway. La CLI de Nest s'installe d'habitude en global (`npm i -g @nestjs/cli`) ; ici, `npx` la télécharge et la lance sans rien installer sur votre machine, dans une version fixée, la 12 :
+
+```exec
+mkdir -p ~/byte-layers/microservices && cd ~/byte-layers/microservices && npx -y @nestjs/cli@12 new gateway --directory hopla --package-manager npm --skip-git --no-observe --skip-skills --no-interactive
+```
+
+> 🔍 **Comprendre la commande**
+>
+> | Morceau | Rôle |
+> |---|---|
+> | `mkdir -p ~/byte-layers/microservices && cd …` | crée le dossier des projets du lab, sans erreur s'il existe déjà, et s'y place |
+> | `npx -y @nestjs/cli@12 new gateway` | lance la CLI de Nest 12 sans l'installer (`-y` accepte le téléchargement), et crée une application nommée `gateway` |
+> | `--directory hopla` | dans le dossier `hopla` |
+> | `--package-manager npm` | installe les dépendances avec npm |
+> | `--skip-git` | sans créer de dépôt Git : vous le créez vous-même en 00.4 |
+> | `--no-observe` | sans le module de télémétrie `@nestjs/observe`, relié à un service en ligne |
+> | `--skip-skills` | sans les consignes pour assistants de code |
+> | `--no-interactive` | sans poser de questions |
+
+La commande prend une demi-minute environ, le temps d'installer les dépendances, et finit par `Successfully created project hopla`. Avec npm 11 (livré avec Node 24) sur macOS, elle peut afficher un avertissement `allow-scripts` qui cite `fsevents` : npm n'exécute plus les scripts d'installation des paquets sans votre accord. `fsevents` est un paquet facultatif, propre à macOS, dont le lab n'a pas besoin : vous pouvez ignorer l'avertissement.
+
+Ouvrez le dossier `~/byte-layers/microservices/hopla` dans votre éditeur. Voici ce que la CLI a créé :
+
+| Chemin | Ce que c'est |
+|---|---|
+| `src/main.ts` | le point d'entrée : crée l'application et la met en écoute |
+| `src/app.module.ts` | le **module** racine : la liste des contrôleurs et des services de l'application |
+| `src/app.controller.ts`, `src/app.service.ts` | un exemple « Hello World » : un contrôleur qui répond à `GET /`, et le service qu'il appelle |
+| `nest-cli.json` | les réglages de la CLI : où sont les sources, comment compiler |
+| `package.json` | les dépendances (`@nestjs/core`, `@nestjs/common`, `rxjs`…) et les scripts (`start:dev`, `build`, `test`) |
+| `tsconfig.json`, `vitest.config.ts`, `.oxlintrc.json` | la compilation TypeScript, les tests et l'analyse du code |
+
+Ouvrez `src/main.ts`. Il démarre un serveur HTTP sur le port 3000 :
+
+```ts
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module.js';
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule);
+  await app.listen(process.env.PORT ?? 3000);
+}
+await bootstrap();
+```
+
+`NestFactory.create` construit une application **HTTP** à partir du module. C'est cette ligne qui changera pour `rides` et `pricing`, qui ne parleront pas HTTP.
+
+Le contrôle suivant vérifie que le projet est créé :
+
+```verify
+D=~/byte-layers/microservices/hopla
+[ -f "$D/nest-cli.json" ] && [ -f "$D/src/main.ts" ] || { echo "Le projet n'est pas dans $D : relancez la commande de la section 00.3."; exit 1; }
+[ -d "$D/node_modules/@nestjs/core" ] || { echo "Les dépendances ne sont pas installées : relancez npm install dans $D."; exit 1; }
+echo "Le projet Nest est créé dans $D."
+```
+
+📖 [Premiers pas avec Nest](https://docs.nestjs.com/first-steps) · [La CLI de Nest](https://docs.nestjs.com/cli/overview).
+
+## 00.4 - Passer en monorepo : trois applications et une bibliothèque
+
+<!-- goal: create, install, observe -->
+
+Le projet ne contient qu'une application. Hopla en veut trois, plus du code partagé entre elles. Nest a pour cela un **mode monorepo** : un seul dépôt, un seul `package.json`, et plusieurs projets déclarés dans `nest-cli.json`. On y passe en ajoutant un projet : dès la première application ajoutée, Nest convertit le dossier, et la gateway déménage dans `apps/gateway`.
+
+Ajoutez les deux autres services et une bibliothèque partagée, puis installez le paquet des microservices de Nest :
+
+```exec
+cd ~/byte-layers/microservices/hopla && npx nest g app rides && npx nest g app pricing && npx nest g lib contracts --prefix @hopla && npm install @nestjs/microservices
+```
+
+> 🔍 **Comprendre la commande**
+>
+> | Morceau | Rôle |
+> |---|---|
+> | `npx nest g app rides` | `g` pour `generate` : ajoute une **application**, un programme qui démarre seul, avec son `main.ts` ; ici, la CLI installée dans le projet est utilisée |
+> | `npx nest g app pricing` | la troisième application |
+> | `npx nest g lib contracts --prefix @hopla` | ajoute une **bibliothèque** : du code partagé, qui ne démarre pas seul ; `--prefix` choisit le début de son nom d'import, `@hopla/contracts` |
+> | `npm install @nestjs/microservices` | installe les transports de Nest (TCP ici, RabbitMQ et Kafka plus tard) |
+
+Voici ce que vous obtenez :
+
+| Chemin | Ce que c'est |
+|---|---|
+| `apps/gateway`, `apps/rides`, `apps/pricing` | les trois applications, chacune avec son `src/main.ts`, son module, un contrôleur et un service d'exemple |
+| `libs/contracts` | la bibliothèque partagée, importable partout sous le nom `@hopla/contracts` |
+| `nest-cli.json` | la liste des projets du monorepo |
+| `tsconfig.json` | l'alias `@hopla/contracts`, dans `paths` |
+
+Ouvrez `nest-cli.json`. La ligne `"monorepo": true` signale le mode, et chaque projet y est déclaré avec son type et son dossier ; extrait :
+
+```json
+"monorepo": true,
+"root": "apps/gateway",
+"projects": {
+  "contracts": { "type": "library", "root": "libs/contracts", "entryFile": "index", … },
+  "gateway": { "type": "application", "root": "apps/gateway", "entryFile": "main", … },
+  "pricing": { "type": "application", "root": "apps/pricing", "entryFile": "main", … },
+```
+
+C'est cette liste qui permet de lancer une application par son nom, `npx nest start pricing`. Ouvrez ensuite `tsconfig.json` : la rubrique `paths` fait pointer le nom `@hopla/contracts` vers `libs/contracts/src/index.ts`.
+
+```json
+"paths": {
+  "@hopla/contracts": ["./libs/contracts/src/index.ts"],
+```
+
+Ce nom n'est donc pas un paquet npm, mais un **alias**. À la compilation, la CLI de Nest inclut la bibliothèque dans chaque application qui l'importe : il n'y a rien à construire à part.
+
+> ⚖️ **Un seul `package.json`.** Dans le monorepo Nest, les trois services partagent leurs dépendances et leur version de Nest. C'est simple à tenir à jour, mais ils ne sont plus tout à fait indépendants : mettre à jour une dépendance touche les trois. D'autres équipes préfèrent un `package.json` par service, avec les workspaces npm ou Turborepo.
+
+La CLI a aussi généré des exemples « Hello World » et leurs tests, dont on ne se sert pas dans ce lab. Le bloc suivant supprime ceux qui ne serviront pas, crée le `.gitignore` (que `--skip-git` n'a pas créé) et le dépôt Git :
+
+```exec
+cd ~/byte-layers/microservices/hopla && rm apps/gateway/src/app.controller.ts apps/gateway/src/app.service.ts apps/*/src/*.spec.ts libs/contracts/src/contracts.* && rm -r apps/*/test && printf 'node_modules/\ndist/\n' > .gitignore && git init -q
+```
+
+> 🔍 **Comprendre la commande**
+>
+> | Morceau | Rôle |
+> |---|---|
+> | `rm apps/gateway/src/app.controller.ts apps/gateway/src/app.service.ts` | supprime le contrôleur et le service d'exemple de la gateway |
+> | `apps/*/src/*.spec.ts` | les tests d'exemple des trois applications ; `*` remplace n'importe quel nom |
+> | `libs/contracts/src/contracts.*` | le module et le service d'exemple de la bibliothèque |
+> | `rm -r apps/*/test` | les dossiers de tests de bout en bout d'exemple |
+> | `printf 'node_modules/\ndist/\n' > .gitignore` | écrit deux lignes dans `.gitignore` : Git ignorera les dépendances et le code compilé |
+> | `git init -q` | crée le dépôt Git, sans message |
+
+Le module de la gateway importe encore les deux fichiers supprimés : la gateway ne compile plus pour l'instant, et c'est normal. Les exemples de `rides` et `pricing` restent : vous les remplacez dans les sections suivantes.
+
+```verify
+cd ~/byte-layers/microservices/hopla 2>/dev/null || { echo "Le dossier ~/byte-layers/microservices/hopla n'existe pas."; exit 1; }
+grep -q '"monorepo": true' nest-cli.json && [ -d apps/rides ] && [ -d apps/pricing ] && [ -d libs/contracts ] || { echo "Le monorepo est incomplet : relancez la première commande de la section 00.4."; exit 1; }
+grep -q '"@nestjs/microservices"' package.json || { echo "@nestjs/microservices n'est pas installé."; exit 1; }
+[ -f .gitignore ] && [ -d .git ] || { echo "Le .gitignore ou le dépôt Git manque : relancez la dernière commande de la section 00.4."; exit 1; }
+echo "Le monorepo est prêt : gateway, rides, pricing et contracts."
+```
+
+📖 [Le mode monorepo de la CLI Nest](https://docs.nestjs.com/cli/monorepo).
 
 ## 00.5 - Le contrat partagé entre les services
 
-Pour qu'un message arrive, l'appelant et l'appelé doivent s'accorder sur son nom et sur la forme de ses données. Plutôt que de recopier ces chaînes dans chaque service, Hopla les range dans une bibliothèque partagée, `libs/contracts`, que les trois services importent sous le nom `@hopla/contracts`. Voici son fichier, `libs/contracts/src/index.ts` :
+Pour qu'un message arrive, l'appelant et l'appelé doivent s'accorder sur son **nom** et sur la **forme de ses données**. Plutôt que de recopier ces chaînes dans chaque service, Hopla les range dans la bibliothèque `@hopla/contracts`, que les trois services importent. Ce contrat vous est fourni : le bloc suivant l'écrit dans `libs/contracts/src/index.ts`, à la place de ce qu'y a mis la CLI.
 
-```ts
+```exec
+cat > ~/byte-layers/microservices/hopla/libs/contracts/src/index.ts <<'EOF'
 // Réglages : où joindre chaque service
 export const PORTS = { gateway: 28700, rides: 28711, pricing: 28712 } as const;
 
@@ -171,21 +236,175 @@ export interface PriceEstimate {
   priceCents: number;
   currency: 'EUR';
 }
+EOF
 ```
 
-Le prix est en **centimes** (`priceCents`), un entier : on évite ainsi les erreurs d'arrondi des nombres à virgule sur des montants.
+`cat > fichier <<'EOF'` écrit dans le fichier tout le texte qui suit, jusqu'à la ligne `EOF`. Ouvrez le fichier pour le lire :
 
-Le nom `@hopla/contracts` n'est pas un paquet npm : c'est un **alias** déclaré dans `tsconfig.json` (rubrique `paths`), qui pointe vers ce fichier. À la compilation, la CLI de Nest inclut la bibliothèque dans chaque service qui l'importe : il n'y a rien à construire à part, et un changement du contrat est pris en compte au prochain redémarrage des services.
+| Partie | Ce qu'elle contient |
+|---|---|
+| `PORTS` | le port de chaque service |
+| `RIDES`, `PRICING` | les noms des messages, un objet par service appelé ; `as const` garde les valeurs exactes (`'rides.request'`) et non le simple type `string` |
+| `RideRequest`, `Ride` | une demande de course, et la course créée : la demande, plus son identifiant, son statut, son prix et sa date |
+| `EstimateRequest`, `PriceEstimate` | la question posée à `pricing`, et sa réponse |
+
+Le prix est en **centimes** (`priceCents`), un entier : on évite ainsi les erreurs d'arrondi des nombres à virgule sur des montants.
 
 > ⚖️ **Un seul fichier pour trois sortes de choses.** Ce contrat mêle des **réglages** (les ports, qui changent d'un environnement à l'autre), les **noms des messages** et la **forme des données**. On le garde en un fichier pour avancer. Dans un vrai projet, on le découpe, par exemple en `settings.ts`, `messages.ts` et `types.ts` que réexporte `index.ts`, pour que chaque fichier n'ait qu'une raison de changer (le principe de responsabilité unique, le S de SOLID) ; et les réglages viennent plutôt de variables d'environnement.
 
 > ⚖️ **Un contrat partagé, un couplage assumé.** Une bibliothèque commune garde les noms justes partout, mais elle lie les services entre eux : changer le contrat oblige à recompiler et redéployer tous ceux qui l'importent. Dans une grande organisation, on publie plutôt le contrat sous forme de schéma (OpenAPI, AsyncAPI, Protobuf) et on le fait évoluer sans casser les anciens appelants. Pour ce lab, la bibliothèque partagée suffit.
 
-## 00.6 - Lancer les trois services
+Le contrôle compile la bibliothèque :
 
-Chaque service est un processus à part : vous allez les lancer dans **trois terminaux**, et en garder un quatrième pour vos commandes. C'est un peu plus de fenêtres, mais vous pourrez arrêter un seul service plus loin et voir ce qui arrive aux autres.
+```verify
+cd ~/byte-layers/microservices/hopla || exit 1
+grep -q "pricing.estimate" libs/contracts/src/index.ts || { echo "Le contrat n'est pas écrit : relancez le bloc de la section 00.5."; exit 1; }
+npx tsc --noEmit -p libs/contracts/tsconfig.lib.json || { echo "Le contrat ne compile pas : lisez l'erreur ci-dessus."; exit 1; }
+echo "Le contrat compile."
+```
 
-Ouvrez donc quatre terminaux (ou quatre onglets), numérotés de 1 à 4 dans la suite. Les trois blocs ci-dessous restent occupés tant que le service tourne : **copiez-les** dans leur terminal plutôt que de les lancer avec ▶, qui envoie toutes les commandes dans un seul terminal, `byte_layers`. Les autres blocs de l'étape se lancent avec ▶, ou se tapent dans le terminal 4.
+## 00.6 - pricing, le service de référence : répondre à un message
+
+<!-- goal: configure, implement, run, observe -->
+
+`pricing` calcule le prix d'une course. C'est le service de référence de l'étape : vous le construisez pas à pas, et `rides` et la gateway reprendront son motif. Il a trois fichiers à écrire : son service (le calcul), son `main.ts` (le démarrage en microservice) et son contrôleur (la réponse au message).
+
+### Le calcul du prix
+
+Le calcul n'est pas le sujet du lab : il vous est fourni. Le tarif est une prise en charge de 2,50 €, plus 1,20 € par kilomètre, avec un minimum de 7 € par course. Le bloc suivant remplace le service d'exemple, `apps/pricing/src/pricing.service.ts` :
+
+```exec
+cat > ~/byte-layers/microservices/hopla/apps/pricing/src/pricing.service.ts <<'EOF'
+import { Injectable } from '@nestjs/common';
+import { RpcException } from '@nestjs/microservices';
+import type { PriceEstimate } from '@hopla/contracts';
+
+@Injectable()
+export class PricingService {
+  estimate(distanceKm: number): PriceEstimate {
+    if (!Number.isFinite(distanceKm) || distanceKm <= 0) {
+      throw new RpcException({ status: 400, message: 'distanceKm doit être un nombre positif' });
+    }
+    const priceCents = Math.max(250 + Math.round(distanceKm * 120), 700);
+    return { distanceKm, priceCents, currency: 'EUR' };
+  }
+}
+EOF
+```
+
+Une ligne mérite l'attention : une distance nulle ou négative lève une **`RpcException`**, l'erreur des microservices Nest. Elle ne fait pas tomber le service : elle repart vers l'appelant, dans la réponse au message, avec l'objet qu'on lui donne (`{ status: 400, message }`).
+
+### Démarrer en microservice
+
+Le `main.ts` généré démarre un serveur HTTP avec `NestFactory.create`. Un microservice se démarre avec **`NestFactory.createMicroservice`**, qui prend le module et des options : le **transport**, et l'adresse où écouter.
+
+🚧 **À écrire** : remplacez tout le contenu de `apps/pricing/src/main.ts` par le squelette suivant, et complétez les deux `TODO`.
+
+```ts
+import { NestFactory } from '@nestjs/core';
+import { type MicroserviceOptions, Transport } from '@nestjs/microservices';
+import { PORTS } from '@hopla/contracts';
+import { PricingModule } from './pricing.module.js';
+
+const app = await NestFactory.createMicroservice<MicroserviceOptions>(PricingModule, {
+  transport: /* TODO : le transport TCP, pris dans l'énumération Transport */,
+  options: {
+    host: process.env.PRICING_HOST ?? '127.0.0.1',
+    port: /* TODO : la variable PRICING_PORT, ou le port de pricing du contrat */,
+  },
+});
+await app.listen();
+```
+
+L'adresse se lit dans des variables d'environnement, avec une valeur par défaut : l'étape 05 s'en servira pour lancer les services en conteneurs. Une variable d'environnement est toujours une chaîne, alors que le port attendu est un nombre. `127.0.0.1` limite l'écoute à votre machine : personne d'autre ne peut joindre le service.
+
+```hint
+Le transport s'écrit avec l'énumération `Transport`, importée en tête du fichier. Pour le port, lisez `process.env.PRICING_PORT`, prenez `PORTS.pricing` s'il est absent (`??`), et convertissez le tout avec `Number(…)`.
+```
+
+````solution
+`apps/pricing/src/main.ts` :
+
+```ts
+import { NestFactory } from '@nestjs/core';
+import { type MicroserviceOptions, Transport } from '@nestjs/microservices';
+import { PORTS } from '@hopla/contracts';
+import { PricingModule } from './pricing.module.js';
+
+const app = await NestFactory.createMicroservice<MicroserviceOptions>(PricingModule, {
+  transport: Transport.TCP,
+  options: {
+    host: process.env.PRICING_HOST ?? '127.0.0.1',
+    port: Number(process.env.PRICING_PORT ?? PORTS.pricing),
+  },
+});
+await app.listen();
+```
+````
+
+### Répondre au message `pricing.estimate`
+
+Dans une API HTTP, un contrôleur associe une méthode à une **route** : `@Get()` au-dessus de `getHello`, dans le contrôleur généré. Un contrôleur de microservice associe une méthode à un **nom de message**, avec **`@MessagePattern(nom)`** ; **`@Payload()`**, devant un paramètre, lui passe les données du message.
+
+La méthode attendra aussi un temps lu dans la variable d'environnement `PRICING_DELAY_MS` (0 si elle est absente) : un retard artificiel, qui permettra de simuler un service lent en 00.11. La fonction `sleep`, importée de `node:timers/promises`, fait cette pause : `await sleep(3000)` attend 3 secondes.
+
+> ⚖️ **Un retard volontaire dans le code.** `PRICING_DELAY_MS` est un artifice de lab : il permet de simuler un service lent sans outil supplémentaire. En vrai, on n'écrit pas ce genre de crochet dans le code de production ; on injecte les pannes et les lenteurs de l'extérieur, avec un proxy ou un outil d'ingénierie du chaos.
+
+🚧 **À écrire** : remplacez tout le contenu de `apps/pricing/src/pricing.controller.ts` par le squelette suivant, et complétez les `TODO`. La méthode `estimate` répond au message dont le nom est rangé dans le contrat, reçoit une `EstimateRequest`, attend le retard demandé, puis renvoie le prix calculé par le service.
+
+```ts
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Controller } from '@nestjs/common';
+import { MessagePattern, Payload } from '@nestjs/microservices';
+import { PRICING, type EstimateRequest, type PriceEstimate } from '@hopla/contracts';
+import { PricingService } from './pricing.service.js';
+
+@Controller()
+export class PricingController {
+  constructor(private readonly pricingService: PricingService) {}
+
+  // TODO : le décorateur qui associe la méthode au message d'estimation du contrat
+  async estimate(/* TODO : les données du message */): Promise<PriceEstimate> {
+    // TODO : attendre PRICING_DELAY_MS millisecondes (0 par défaut)
+    // TODO : renvoyer le prix calculé par le service
+  }
+}
+```
+
+Le module `pricing.module.ts` déclare déjà le contrôleur et le service : rien à y changer.
+
+```hint
+Le décorateur reçoit le nom du message : `PRICING.estimate`. Le paramètre est décoré par `@Payload()` et typé `EstimateRequest` ; la distance se lit dans son champ `distanceKm`. Comme pour le port, la variable d'environnement est une chaîne à convertir avec `Number(…)`, avec `0` par défaut.
+```
+
+````solution
+`apps/pricing/src/pricing.controller.ts` :
+
+```ts
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Controller } from '@nestjs/common';
+import { MessagePattern, Payload } from '@nestjs/microservices';
+import { PRICING, type EstimateRequest, type PriceEstimate } from '@hopla/contracts';
+import { PricingService } from './pricing.service.js';
+
+@Controller()
+export class PricingController {
+  constructor(private readonly pricingService: PricingService) {}
+
+  @MessagePattern(PRICING.estimate)
+  async estimate(@Payload() data: EstimateRequest): Promise<PriceEstimate> {
+    await sleep(Number(process.env.PRICING_DELAY_MS ?? 0));
+    return this.pricingService.estimate(data.distanceKm);
+  }
+}
+```
+````
+
+### Lancer pricing
+
+Chaque service est un processus à part : vous allez les lancer dans **trois terminaux**, un par service, et en garder un quatrième pour vos commandes. Vous pourrez ainsi arrêter un seul service plus loin et voir ce qui arrive aux autres. Ouvrez donc quatre terminaux (ou quatre onglets), numérotés de 1 à 4 dans la suite.
+
+Les blocs marqués « laisser tourner » restent occupés tant que le service tourne : **copiez-les** dans leur terminal plutôt que de les lancer avec ▶, qui envoie toutes les commandes dans un seul terminal, `byte_layers`. Les autres blocs se lancent avec ▶, ou se tapent dans le terminal 4.
 
 Dans le **terminal 1**, lancez `pricing`. `npx nest start pricing --watch` compile l'application `pricing` du monorepo et la démarre en mode surveillance : à chaque fichier enregistré, le service se recompile et redémarre tout seul.
 
@@ -195,227 +414,279 @@ label: "pricing (laisser tourner)"
 cd ~/byte-layers/microservices/hopla && npx nest start pricing --watch
 ```
 
-Dans le **terminal 2**, lancez `rides` :
+Le terminal finit par deux lignes : la première dit que le microservice écoute, la seconde que la compilation n'a trouvé aucune erreur.
+
+```
+[Nest] 43300  - 11/28/2026, 1:19:34 PM     LOG [NestMicroservice] Nest microservice successfully started +7ms
+No typescript errors found.
+```
+
+Une erreur de compilation s'affiche à la même place, avec le fichier et la ligne : c'est ce terminal qu'il faut lire quand un contrôle de `pricing` échoue.
+
+### Voir passer un message
+
+`curl` ne sert à rien ici : `pricing` ne parle pas HTTP, mais le protocole TCP de Nest. Pour l'interroger comme le ferait un autre service, et voir ce qui circule sur la connexion, le lab fournit un petit client écrit sans Nest, avec le module `net` de Node. Le bloc suivant le crée dans `tools/tcp.mjs` :
 
 ```exec
-label: "rides (laisser tourner)"
----
-cd ~/byte-layers/microservices/hopla && npx nest start rides --watch
+cd ~/byte-layers/microservices/hopla && mkdir -p tools && cat > tools/tcp.mjs <<'EOF'
+// Envoie un message à un microservice Nest en TCP, sans passer par Nest.
+// Usage : node tools/tcp.mjs <port> <nom du message> '<données JSON>'
+import { connect } from 'node:net';
+
+const [port, pattern, data = 'null'] = process.argv.slice(2);
+const message = JSON.stringify({ pattern, data: JSON.parse(data), id: '1' });
+const frame = `${message.length}#${message}`;
+
+const socket = connect(Number(port), '127.0.0.1', () => {
+  console.log('envoyé :', frame);
+  socket.write(frame);
+});
+socket.setTimeout(5000, () => {
+  console.log('pas de réponse en 5 s');
+  socket.destroy();
+});
+socket.on('data', (chunk) => {
+  console.log('reçu   :', chunk.toString());
+  socket.end();
+});
+socket.on('error', (err) => {
+  console.log('erreur :', err.code);
+  process.exitCode = 1;
+});
+EOF
 ```
 
-Dans le **terminal 3**, lancez `gateway` :
+Le script envoie un objet JSON : le nom du message (`pattern`), ses données (`data`) et un identifiant (`id`), qui permet de retrouver la réponse quand plusieurs messages se croisent sur la même connexion. Devant, la longueur du JSON et un `#` : TCP transporte un flot d'octets, sans notion de message, et c'est ce préfixe qui dit au destinataire où le message se termine.
 
-```exec
-label: "gateway (laisser tourner)"
----
-cd ~/byte-layers/microservices/hopla && npx nest start gateway --watch
-```
-
-Chaque terminal finit par une ligne de ce genre, ici celle de `pricing`, suivie de `No typescript errors found.` :
-
-```
-[Nest] 43300  - 11/27/2026, 1:19:34 PM     LOG [NestMicroservice] Nest microservice successfully started +7ms
-```
-
-Pour la gateway, la ligne dit `Nest application successfully started` : c'est une application HTTP, pas un microservice. Les services n'écoutent que sur `127.0.0.1` : personne d'autre que votre machine ne peut les joindre. Le contrôle suivant vérifie que les trois ports sont ouverts :
-
-```verify
-for p in 28700 28711 28712; do node -e "require('net').connect($p, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))" || { echo "Rien n'écoute sur le port $p : vérifiez le terminal du service (section 00.6)."; exit 1; }; done
-echo "pricing, rides et gateway tournent."
-```
-
-## 00.7 - Demander une course à la gateway
-
-Dans le **terminal 4**, demandez une course de 8 km. La requête est un `POST` HTTP avec un corps JSON, envoyé à la gateway :
-
-```exec
-curl -s -X POST http://127.0.0.1:28700/rides -H 'Content-Type: application/json' -d '{"riderId":"r-42","pickup":"Capitole","dropoff":"Gare Matabiau","distanceKm":8}'
-```
-
-| Option | Rôle |
-|---|---|
-| `-s` | silencieux : n'affiche que la réponse |
-| `-X POST` | la méthode HTTP |
-| `-H 'Content-Type: application/json'` | annonce un corps JSON, pour que Nest le lise |
-| `-d '…'` | le corps de la requête |
-
-La réponse est la course créée, sur une ligne (son identifiant change à chaque fois) :
-
-```
-{"riderId":"r-42","pickup":"Capitole","dropoff":"Gare Matabiau","distanceKm":8,"id":"0811336a-982a-48ec-bb6d-531da8d4d92c","status":"requested","priceCents":0,"requestedAt":"2026-11-26T22:33:41.774Z"}
-```
-
-La course existe, mais son prix vaut `0` : `rides` ne demande encore rien à `pricing`. Avant de corriger cela, suivez le trajet de la requête dans le code, de la porte jusqu'au service.
-
-La gateway reçoit le `POST` dans `apps/gateway/src/rides.controller.ts` et le transmet tel quel à `rides`, sous forme de message :
-
-```ts
-@Post()
-request(@Body() body: RideRequest): Observable<Ride> {
-  return this.rides.send<Ride, RideRequest>(RIDES.request, body).pipe(toHttpError());
-}
-```
-
-`this.rides` est un `ClientProxy` vers `rides`, enregistré dans `apps/gateway/src/app.module.ts` avec `ClientsModule.register` et injecté par son nom, `'RIDES_CLIENT'`. La méthode renvoie directement l'`Observable` de `send` : Nest attend la réponse et la renvoie au client HTTP. `toHttpError()`, définie dans `apps/gateway/src/to-http-error.ts`, traduit une erreur venue d'un service en réponse HTTP ; vous la verrez à l'œuvre plus bas.
-
-De l'autre côté, `apps/rides/src/rides.controller.ts` répond à ce message :
-
-```ts
-@MessagePattern(RIDES.request)
-request(@Payload() data: RideRequest): Promise<Ride> {
-  return this.ridesService.request(data);
-}
-```
-
-`@Payload()` donne les données du message, comme `@Body()` donne le corps d'une requête HTTP. Le travail se fait dans `RidesService.request`, qui crée la course et la range dans une `Map` en mémoire.
-
-Retrouvez maintenant une course qui n'existe pas, en affichant le code HTTP de la réponse (`-w ' %{http_code}'` l'écrit après le corps) :
-
-```exec
-curl -s -w ' %{http_code}\n' http://127.0.0.1:28700/rides/abc
-```
-
-La gateway répond par une erreur 404, avec un message :
-
-```
-{"statusCode":404,"message":"Course abc inconnue"} 404
-```
-
-`rides` a levé une `RpcException` avec `{ status: 404, message }` (voir `findOne` dans `rides.service.ts`). Une exception dans un microservice Nest n'est pas une réponse HTTP : elle revient à l'appelant comme une erreur dans l'`Observable`. C'est `toHttpError()`, dans la gateway, qui la transforme en réponse 404.
-
-📖 [Les clients (`ClientProxy`)](https://docs.nestjs.com/microservices/basics#client) · [Les exceptions dans un microservice](https://docs.nestjs.com/microservices/exception-filters).
-
-## 00.8 - pricing répond à un message : `@MessagePattern`
-
-Le calcul du prix existe déjà : `PricingService.estimate(distanceKm)`, dans `apps/pricing/src/pricing.service.ts`. Le tarif est une prise en charge de 2,50 €, plus 1,20 € par kilomètre, avec un minimum de 7 € par course ; une distance nulle ou négative est refusée par une `RpcException` de statut 400.
-
-Mais personne ne peut appeler ce calcul depuis l'extérieur. Pour le constater, le kit fournit un petit outil, `tools/tcp.mjs` : il envoie un message à un service en TCP et affiche ce qui part et ce qui revient, exactement comme le ferait un autre service. On lui donne le port, le nom du message et les données en JSON :
+Dans le **terminal 4**, demandez le prix d'une course de 8 km :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && node tools/tcp.mjs 28712 pricing.estimate '{"distanceKm":8}'
 ```
 
-`pricing` reçoit bien le message, mais répond qu'aucune méthode ne s'en occupe :
-
-```
-envoyé : 63#{"pattern":"pricing.estimate","data":{"distanceKm":8},"id":"1"}
-reçu   : 103#{"id":"1","status":"error","err":"There is no matching message handler defined in the remote service."}
-```
-
-Le transport TCP de Nest envoie du JSON précédé de sa longueur et d'un `#` : `pattern` est le nom du message, `data` ses données, et `id` permet de retrouver la réponse qui correspond à la question.
-
-C'est votre premier exercice. Ouvrez `apps/pricing/src/pricing.controller.ts`. Il contient déjà tout ce qu'il faut autour de la méthode à écrire :
-
-| Déjà dans le fichier | À quoi il sert |
-|---|---|
-| les imports de `MessagePattern`, `Payload`, `PRICING`, `EstimateRequest` et `PriceEstimate` | ce dont votre méthode a besoin |
-| `sleep`, importé de `node:timers/promises` | une pause asynchrone : `await sleep(3000)` attend 3 secondes |
-| la classe `PricingController`, avec son constructeur qui injecte `PricingService` sous le nom `pricingService` | et un commentaire `TODO`, à la place de la méthode |
-
-La méthode attendra aussi un temps lu dans la variable d'environnement `PRICING_DELAY_MS` (0 si elle est absente) : un retard artificiel, qui servira à la section 00.11.
-
-> ⚖️ **Un retard volontaire dans le code.** `PRICING_DELAY_MS` est un artifice de lab : il permet de simuler un service lent sans outil supplémentaire. En vrai, on n'écrit pas ce genre de crochet dans le code de production ; on injecte les pannes et les lenteurs de l'extérieur, avec un proxy ou un outil d'ingénierie du chaos.
-
-🚧 **À écrire** : remplacez le commentaire `TODO` par une méthode `estimate` qui :
-
-| Ce qu'elle fait | Comment |
-|---|---|
-| répond au message `pricing.estimate` | le décorateur `@MessagePattern(…)`, avec le nom pris dans `PRICING` |
-| reçoit la distance | un paramètre décoré par `@Payload()`, de type `EstimateRequest` |
-| simule un service lent si on le demande | `await sleep(Number(process.env.PRICING_DELAY_MS ?? 0))` ; une variable d'environnement est une chaîne, `Number(…)` la convertit |
-| renvoie le prix | `this.pricingService.estimate(…)` avec la distance reçue ; la méthode est `async` et renvoie `Promise<PriceEstimate>` |
-
-Voici le squelette de la méthode à compléter ; les commentaires `TODO` marquent ce que vous écrivez :
-
-```ts
-// TODO : le décorateur qui associe la méthode au message PRICING.estimate
-async estimate(/* TODO : les données du message, décorées par @Payload() */): Promise<PriceEstimate> {
-  // TODO : attendre PRICING_DELAY_MS millisecondes (0 par défaut)
-  // TODO : renvoyer le prix calculé par this.pricingService
-}
-```
-
-Si vous bloquez, un indice puis la solution :
-
-```hint
-Le décorateur se place juste au-dessus de la méthode : `@MessagePattern(PRICING.estimate)`. Le paramètre s'écrit `@Payload() data: EstimateRequest`, et la distance se lit dans `data.distanceKm`.
-```
-
-````solution
-```ts
-@MessagePattern(PRICING.estimate)
-async estimate(@Payload() data: EstimateRequest): Promise<PriceEstimate> {
-  await sleep(Number(process.env.PRICING_DELAY_MS ?? 0));
-  return this.pricingService.estimate(data.distanceKm);
-}
-```
-
-Le fichier complet est dans le kit : [`kit/solutions/00/apps/pricing/src/pricing.controller.ts`](https://github.com/byte-layers/courses-microservices-nest/blob/main/kit/solutions/00/apps/pricing/src/pricing.controller.ts).
-````
-
-Enregistrez : dans le terminal 1, Nest recompile et redémarre `pricing`, qui affiche de nouveau `Nest microservice successfully started`. Une erreur de compilation s'affiche à la même place, avec le fichier et la ligne.
-
-Reposez ensuite la question à `pricing`. `curl` ne servirait à rien ici : `pricing` ne parle pas HTTP, mais le protocole TCP de Nest, que `tools/tcp.mjs` utilise.
-
-```exec
-cd ~/byte-layers/microservices/hopla && node tools/tcp.mjs 28712 pricing.estimate '{"distanceKm":8}'
-```
-
-Cette fois, `pricing` renvoie le prix d'une course de 8 km, en centimes, dans le champ `response` :
+Le script affiche ce qui part et ce qui revient :
 
 ```
 envoyé : 63#{"pattern":"pricing.estimate","data":{"distanceKm":8},"id":"1"}
 reçu   : 91#{"response":{"distanceKm":8,"priceCents":1210,"currency":"EUR"},"isDisposed":true,"id":"1"}
 ```
 
-Le contrôle suivant pose la même question à `pricing` et attend 1210 centimes :
+La réponse porte le même `id`, le prix dans `response` (2,50 € plus 8 × 1,20 €, soit 1210 centimes), et `isDisposed: true` : c'est la dernière réponse à ce message. Essayez maintenant une distance négative, puis un nom de message mal orthographié :
+
+```exec
+cd ~/byte-layers/microservices/hopla && node tools/tcp.mjs 28712 pricing.estimate '{"distanceKm":-2}' && node tools/tcp.mjs 28712 pricing.estimat '{"distanceKm":8}'
+```
+
+Voici les deux réponses, sans les lignes « envoyé » :
+
+```
+reçu   : 100#{"err":{"status":400,"message":"distanceKm doit être un nombre positif"},"isDisposed":true,"id":"1"}
+reçu   : 103#{"id":"1","status":"error","err":"There is no matching message handler defined in the remote service."}
+```
+
+La `RpcException` revient dans `err`, avec son statut. Le nom mal orthographié ne trouve aucune méthode : c'est pour éviter cette faute que les noms vivent dans le contrat. Le contrôle suivant pose la question de 8 km à `pricing` et attend 1210 centimes :
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
 R=$(node tools/tcp.mjs 28712 pricing.estimate '{"distanceKm":8}' 2>&1)
 echo "$R" | grep -q '"priceCents":1210' && { echo "pricing répond au message pricing.estimate."; exit 0; }
-echo "$R" | grep -q 'no matching message handler' && { echo "pricing ne répond pas encore au message pricing.estimate : vérifiez le décorateur @MessagePattern (section 00.8)."; exit 1; }
+echo "$R" | grep -q 'no matching message handler' && { echo "pricing ne répond pas au message pricing.estimate : vérifiez le décorateur @MessagePattern."; exit 1; }
 echo "$R" | grep -q 'ECONNREFUSED' && { echo "pricing ne tourne pas : lisez le terminal 1, une erreur de compilation s'y affiche peut-être."; exit 1; }
 echo "Réponse inattendue de pricing : $R"
 exit 1
 ```
 
-📖 [Les motifs de messages (`@MessagePattern`)](https://docs.nestjs.com/microservices/basics#request-response).
+📖 [Le transport TCP et les messages](https://docs.nestjs.com/microservices/basics#getting-started) · [Les motifs de messages (`@MessagePattern`)](https://docs.nestjs.com/microservices/basics#request-response).
 
-## 00.9 - rides appelle pricing : `ClientProxy` et `send`
+## 00.7 - rides : répondre à son tour, et appeler pricing
 
-`rides` doit maintenant appeler `pricing` avant de créer une course. Il lui faut un client vers `pricing`, comme la gateway en a un vers `rides`, puis l'appel lui-même. Cela se fait en deux fichiers, dans cet ordre : le module d'abord, le service ensuite. Si vous enregistrez le service avant le module, `rides` affiche un temps l'erreur `Nest can't resolve dependencies of the RidesService`, qui disparaît quand le module est enregistré à son tour.
+<!-- goal: configure, implement, connect, run -->
 
-### Déclarer le client pricing avec `ClientsModule`
+`rides` reçoit les demandes de course. Il a deux côtés. Côté **serveur**, il répond aux messages de la gateway, exactement comme `pricing` : c'est le même motif, et cette partie est à vous. Côté **client**, il demande le prix à `pricing` avant de créer une course : c'est nouveau, et cette partie est guidée.
 
-Le client se déclare dans le module, avec `ClientsModule.register` : on lui donne un nom, qui sert de jeton d'injection, un transport et l'adresse du service. Ouvrez `apps/rides/src/rides.module.ts`. Son tableau `imports` est vide, à part un commentaire `TODO` ; les imports de `ClientsModule`, `Transport` et `PORTS` sont déjà en tête du fichier. Inspirez-vous de `apps/gateway/src/app.module.ts`, qui déclare de la même façon un client vers `rides`, nommé `'RIDES_CLIENT'`.
+### Côté serveur, à vous : le même motif que pricing
 
-🚧 **À écrire** : remplacez le commentaire `TODO` du tableau `imports` par la déclaration suivante, en complétant les deux trous :
+Cette partie est volontairement moins guidée : vous avez écrit les mêmes pièces dans `pricing`. Reprenez vos deux fichiers de la section 00.6 comme modèle.
 
-```ts
-ClientsModule.register([
-  {
-    name: 'PRICING_CLIENT',
-    transport: /* TODO : le transport TCP */,
-    options: {
-      host: process.env.PRICING_HOST ?? '127.0.0.1',
-      port: /* TODO : PRICING_PORT, ou le port de pricing pris dans PORTS */,
-    },
-  },
-]),
-```
+🚧 **À écrire**, en deux fichiers :
 
-L'adresse se lit d'abord dans des variables d'environnement (`PRICING_HOST`, `PRICING_PORT`), avec une valeur par défaut. Une variable d'environnement est toujours une chaîne : convertissez le port avec `Number(…)`.
+1. `apps/rides/src/main.ts` : démarrer `RidesModule` en microservice TCP, sur l'adresse lue dans `RIDES_HOST` et `RIDES_PORT`, avec le port de `rides` du contrat par défaut.
+2. `apps/rides/src/rides.controller.ts` : remplacez son contenu par un contrôleur à deux méthodes, qui délèguent au service `RidesService` injecté :
+
+| Méthode | Répond au message | Reçoit | Renvoie |
+|---|---|---|---|
+| `request` | la demande de course du contrat | une `RideRequest` | `Promise<Ride>`, le résultat de `ridesService.request(…)` |
+| `findOne` | la lecture d'une course du contrat | l'identifiant de la course, une `string` | `Ride`, le résultat de `ridesService.findOne(…)` |
+
+Le contrôleur ne compile pas tant que le service n'a pas ces deux méthodes : vous l'écrivez juste après.
 
 ```hint
-Le transport s'écrit `Transport.TCP`, et le port `Number(process.env.PRICING_PORT ?? PORTS.pricing)`.
+Le `main.ts` est celui de `pricing`, où `Pricing`, `PRICING` et `pricing` deviennent `Rides`, `RIDES` et `rides`. Dans le contrôleur, les deux noms de messages sont dans l'objet `RIDES` du contrat. Le paramètre de `findOne` est décoré par `@Payload()` comme celui de `request` : les données du message sont ici une simple chaîne.
 ```
 
-### Appeler pricing : `send`, `timeout`, `catchError`
+````solution
+`apps/rides/src/main.ts` :
 
-Ouvrez `apps/rides/src/rides.service.ts`. Tous les imports nécessaires sont déjà en tête du fichier, ainsi que la fonction `pricingFailure`, tout en bas. La méthode `request` crée une course avec `priceCents: 0` ; deux commentaires `TODO` marquent où injecter le client et où l'appeler.
+```ts
+import { NestFactory } from '@nestjs/core';
+import { type MicroserviceOptions, Transport } from '@nestjs/microservices';
+import { PORTS } from '@hopla/contracts';
+import { RidesModule } from './rides.module.js';
 
-L'appel tient en une expression, mais chaque morceau a un rôle. `send` renvoie un `Observable` ; on le transforme en promesse pour l'attendre avec `await`, et on se protège de deux pannes : un service qui ne répond pas, et un service qui répond par une erreur.
+const app = await NestFactory.createMicroservice<MicroserviceOptions>(RidesModule, {
+  transport: Transport.TCP,
+  options: {
+    host: process.env.RIDES_HOST ?? '127.0.0.1',
+    port: Number(process.env.RIDES_PORT ?? PORTS.rides),
+  },
+});
+await app.listen();
+```
+
+`apps/rides/src/rides.controller.ts` :
+
+```ts
+import { Controller } from '@nestjs/common';
+import { MessagePattern, Payload } from '@nestjs/microservices';
+import { RIDES, type Ride, type RideRequest } from '@hopla/contracts';
+import { RidesService } from './rides.service.js';
+
+@Controller()
+export class RidesController {
+  constructor(private readonly ridesService: RidesService) {}
+
+  @MessagePattern(RIDES.request)
+  request(@Payload() data: RideRequest): Promise<Ride> {
+    return this.ridesService.request(data);
+  }
+
+  @MessagePattern(RIDES.findOne)
+  findOne(@Payload() id: string): Ride {
+    return this.ridesService.findOne(id);
+  }
+}
+```
+````
+
+### Côté client, guidé : déclarer un client vers pricing
+
+Pour envoyer un message à `pricing`, `rides` a besoin d'un **client** : un objet `ClientProxy` qui ouvre la connexion TCP et envoie les messages. Un client se déclare dans le module, avec **`ClientsModule.register`** : on lui donne un **nom**, qui sert ensuite à l'injecter là où on en a besoin, un transport et l'adresse du service visé. Le client vise donc la même adresse que celle où `pricing` écoute, vue de l'autre côté.
+
+🚧 **À écrire** : remplacez tout le contenu de `apps/rides/src/rides.module.ts` par le squelette suivant, et complétez les deux `TODO`.
+
+```ts
+import { Module } from '@nestjs/common';
+import { ClientsModule, Transport } from '@nestjs/microservices';
+import { PORTS } from '@hopla/contracts';
+import { RidesController } from './rides.controller.js';
+import { RidesService } from './rides.service.js';
+
+@Module({
+  imports: [
+    ClientsModule.register([
+      {
+        name: 'PRICING_CLIENT',
+        transport: /* TODO : le même transport que pricing */,
+        options: {
+          host: process.env.PRICING_HOST ?? '127.0.0.1',
+          port: /* TODO : PRICING_PORT, ou le port de pricing du contrat */,
+        },
+      },
+    ]),
+  ],
+  controllers: [RidesController],
+  providers: [RidesService],
+})
+export class RidesModule {}
+```
+
+```hint
+Les deux trous prennent les mêmes valeurs que dans le `main.ts` de `pricing` : c'est la même adresse, vue de l'autre côté.
+```
+
+````solution
+`apps/rides/src/rides.module.ts` :
+
+```ts
+import { Module } from '@nestjs/common';
+import { ClientsModule, Transport } from '@nestjs/microservices';
+import { PORTS } from '@hopla/contracts';
+import { RidesController } from './rides.controller.js';
+import { RidesService } from './rides.service.js';
+
+@Module({
+  imports: [
+    ClientsModule.register([
+      {
+        name: 'PRICING_CLIENT',
+        transport: Transport.TCP,
+        options: {
+          host: process.env.PRICING_HOST ?? '127.0.0.1',
+          port: Number(process.env.PRICING_PORT ?? PORTS.pricing),
+        },
+      },
+    ]),
+  ],
+  controllers: [RidesController],
+  providers: [RidesService],
+})
+export class RidesModule {}
+```
+````
+
+### Côté client, guidé : appeler pricing avec `send`
+
+Le service de `rides` garde les courses en mémoire et les retrouve : cette partie-là n'est pas le sujet, elle vous est fournie. Le bloc suivant écrit `apps/rides/src/rides.service.ts` avec deux `TODO`, à l'endroit où le client entre en jeu :
+
+```exec
+cat > ~/byte-layers/microservices/hopla/apps/rides/src/rides.service.ts <<'EOF'
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import { type ClientProxy, RpcException } from '@nestjs/microservices';
+import { catchError, lastValueFrom, throwError, timeout } from 'rxjs';
+import { PRICING, type EstimateRequest, type PriceEstimate, type Ride, type RideRequest } from '@hopla/contracts';
+
+@Injectable()
+export class RidesService {
+  private readonly rides = new Map<string, Ride>();
+
+  // TODO : injecter le client vers pricing
+
+  async request(data: RideRequest): Promise<Ride> {
+    // TODO : demander le prix à pricing, et le ranger dans estimate
+    const ride: Ride = {
+      ...data,
+      id: randomUUID(),
+      status: 'requested',
+      priceCents: 0,
+      requestedAt: new Date().toISOString(),
+    };
+    this.rides.set(ride.id, ride);
+    return ride;
+  }
+
+  findOne(id: string): Ride {
+    const ride = this.rides.get(id);
+    if (!ride) throw new RpcException({ status: 404, message: `Course ${id} inconnue` });
+    return ride;
+  }
+}
+
+// Traduit l'échec d'un appel à pricing en { status, message }.
+function pricingFailure(err: unknown) {
+  const e = err as { name?: string; code?: string; status?: number; message?: string };
+  if (typeof e.status === 'number') return { status: e.status, message: e.message };
+  if (e.name === 'TimeoutError') return { status: 504, message: 'pricing ne répond pas à temps' };
+  return { status: 503, message: `pricing est injoignable (${e.code ?? e.message})` };
+}
+EOF
+```
+
+Ouvrez le fichier. Les courses vivent dans une `Map`, et `findOne` lève une `RpcException` de statut 404 pour une course inconnue. La fonction `pricingFailure`, tout en bas, traduit l'échec d'un appel à `pricing` en `{ status, message }` : 504 pour un délai dépassé, 503 pour un service injoignable, et le statut renvoyé par `pricing` s'il en a envoyé un (400 pour une distance invalide).
+
+Le client déclaré dans le module s'injecte par son nom, avec le décorateur **`@Inject('PRICING_CLIENT')`** devant un paramètre du constructeur. Sans ce décorateur, Nest ne sait pas quel objet injecter, et `rides` refuse de démarrer avec l'erreur `Nest can't resolve dependencies of the RidesService`.
+
+L'appel lui-même tient en une expression, mais chaque morceau a un rôle. `send` renvoie un `Observable` ; on le transforme en promesse pour l'attendre avec `await`, et on se protège de deux pannes : un service qui ne répond pas, et un service qui répond par une erreur.
 
 ```ts
 const estimate = await lastValueFrom(
@@ -432,95 +703,353 @@ const estimate = await lastValueFrom(
 | `.pipe(…)` | applique des opérateurs RxJS à la réponse, dans l'ordre |
 | `timeout(2000)` | échoue si aucune réponse n'arrive en 2 secondes, au lieu d'attendre sans fin |
 | `catchError(…)` | intercepte l'échec : délai dépassé, service injoignable, ou erreur renvoyée par `pricing` |
-| `pricingFailure(err)` | traduit l'échec en `{ status, message }` : 504 pour un délai dépassé, 503 pour un service injoignable, et le statut renvoyé par `pricing` s'il en a envoyé un (400 pour une distance invalide) |
-| `throwError(() => new RpcException(…))` | relance l'échec comme une erreur de microservice, que la gateway saura traduire en HTTP |
+| `throwError(() => new RpcException(pricingFailure(err)))` | relance l'échec comme une erreur de microservice, que la gateway saura traduire en HTTP |
 | `lastValueFrom(…)` | transforme l'`Observable` en promesse, résolue avec la réponse |
 
-🚧 **À écrire** dans `rides.service.ts`, en trois gestes :
+🚧 **À écrire** dans `apps/rides/src/rides.service.ts`, en trois gestes :
 
-1. Remplacez le commentaire `TODO (étape 00) : injecter le client vers pricing` par un constructeur qui injecte le client : `@Inject('PRICING_CLIENT')` devant un paramètre `private readonly pricing: ClientProxy`.
-2. Au début de `request`, remplacez le commentaire `TODO` par l'appel ci-dessus, qui range la réponse dans `estimate`.
-3. Dans l'objet `ride`, remplacez `priceCents: 0` par le prix reçu, `estimate.priceCents`.
+1. Remplacez le commentaire `TODO : injecter le client vers pricing` par un constructeur qui injecte le client déclaré dans le module, dans une propriété privée nommée `pricing`, de type `ClientProxy`.
+2. Remplacez le commentaire `TODO : demander le prix à pricing` par l'appel ci-dessus.
+3. Dans l'objet `ride`, remplacez `priceCents: 0` par le prix reçu.
 
-> ⚖️ **Des noms et un délai écrits en dur.** Le nom `'PRICING_CLIENT'` est répété dans le module et dans le service : une faute de frappe d'un côté, et Nest ne trouve plus le client. Dans un vrai projet, on le range dans une constante exportée, comme les noms des messages du contrat. Les 2 secondes sont écrites dans le code pour rester lisibles. En vrai, ce délai se règle par configuration, et se choisit plus court que celui de l'appelant : si la gateway abandonne au bout d'une seconde, attendre `pricing` deux secondes ne sert à rien.
-
-Si vous bloquez, un indice puis la solution complète des deux fichiers :
+> ⚖️ **Des noms et un délai écrits en dur.** Le nom `'PRICING_CLIENT'` est répété dans le module et dans le service : une faute de frappe d'un côté, et Nest ne trouve plus le client. Dans un vrai projet, on le range dans une constante exportée, comme les noms des messages du contrat. Les 2 secondes sont écrites dans le code pour rester lisibles. En vrai, ce délai se règle par configuration, et chaque maillon a le sien, plus court que celui de son appelant : si la gateway abandonne au bout d'une seconde, attendre `pricing` deux secondes ne sert à rien.
 
 ```hint
-Le constructeur s'écrit `constructor(@Inject('PRICING_CLIENT') private readonly pricing: ClientProxy) {}`. Sans `@Inject('PRICING_CLIENT')`, Nest ne sait pas quel client injecter, et `rides` refuse de démarrer avec l'erreur `Nest can't resolve dependencies of the RidesService`.
+Le constructeur s'écrit avec le nom du client entre les parenthèses de `@Inject(…)`, devant `private readonly pricing: ClientProxy`. Le prix reçu est dans le champ `priceCents` de `estimate`.
 ```
 
 ````solution
-Dans `apps/rides/src/rides.module.ts` :
+`apps/rides/src/rides.service.ts`, la classe `RidesService` :
 
 ```ts
-imports: [
-  ClientsModule.register([
-    {
-      name: 'PRICING_CLIENT',
-      transport: Transport.TCP,
-      options: {
-        host: process.env.PRICING_HOST ?? '127.0.0.1',
-        port: Number(process.env.PRICING_PORT ?? PORTS.pricing),
-      },
-    },
-  ]),
-],
+  private readonly rides = new Map<string, Ride>();
+
+  constructor(@Inject('PRICING_CLIENT') private readonly pricing: ClientProxy) {}
+
+  async request(data: RideRequest): Promise<Ride> {
+    const estimate = await lastValueFrom(
+      this.pricing.send<PriceEstimate, EstimateRequest>(PRICING.estimate, { distanceKm: data.distanceKm }).pipe(
+        timeout(2000),
+        catchError((err: unknown) => throwError(() => new RpcException(pricingFailure(err)))),
+      ),
+    );
+    const ride: Ride = {
+      ...data,
+      id: randomUUID(),
+      status: 'requested',
+      priceCents: estimate.priceCents,
+      requestedAt: new Date().toISOString(),
+    };
+    this.rides.set(ride.id, ride);
+    return ride;
+  }
+```
+````
+
+### Lancer rides et lui demander une course
+
+Dans le **terminal 2**, lancez `rides` :
+
+```exec
+label: "rides (laisser tourner)"
+---
+cd ~/byte-layers/microservices/hopla && npx nest start rides --watch
 ```
 
-Dans `apps/rides/src/rides.service.ts` :
+Le terminal finit, comme celui de `pricing`, par `Nest microservice successfully started` puis `No typescript errors found.`. Dans le **terminal 4**, envoyez une demande de course à `rides`, avec l'outil de la section 00.6 :
+
+```exec
+cd ~/byte-layers/microservices/hopla && node tools/tcp.mjs 28711 rides.request '{"riderId":"r-42","pickup":"Capitole","dropoff":"Gare Matabiau","distanceKm":8}'
+```
+
+La course revient avec son prix : avant de répondre, `rides` a lui-même envoyé un message à `pricing`.
+
+```
+reçu   : 243#{"response":{"riderId":"r-42","pickup":"Capitole","dropoff":"Gare Matabiau","distanceKm":8,"id":"ae721e3f-a0b2-4670-8610-d05f6d90c1b5","status":"requested","priceCents":1210,"requestedAt":"2026-11-28T13:02:37.146Z"},"isDisposed":true,"id":"1"}
+```
+
+```verify
+cd ~/byte-layers/microservices/hopla || exit 1
+R=$(node tools/tcp.mjs 28711 rides.request '{"riderId":"r-check","pickup":"A","dropoff":"B","distanceKm":8}' 2>&1)
+echo "$R" | grep -q '"priceCents":1210' && { echo "rides crée la course avec le prix de pricing."; exit 0; }
+echo "$R" | grep -q '"priceCents":0' && { echo "Le prix vaut 0 : rides n'appelle pas encore pricing."; exit 1; }
+echo "$R" | grep -q 'ECONNREFUSED' && { echo "rides ne tourne pas : lisez le terminal 2."; exit 1; }
+echo "$R" | grep -q 'injoignable' && { echo "rides ne joint pas pricing : vérifiez que pricing tourne (terminal 1), et le port du client."; exit 1; }
+echo "Réponse inattendue de rides : $R"; exit 1
+```
+
+📖 [Le client d'un microservice : `ClientsModule` et `send`](https://docs.nestjs.com/microservices/basics#client) · [Les opérateurs RxJS `timeout`](https://rxjs.dev/api/operators/timeout) et [`catchError`](https://rxjs.dev/api/operators/catchError).
+
+## 00.8 - La gateway, seule porte HTTP
+
+<!-- goal: create, configure, implement, connect -->
+
+La gateway est une application **HTTP** : elle reçoit les requêtes des clients et les transmet à `rides` sous forme de messages. Elle combine donc les deux mondes de Nest, et c'est l'occasion de les comparer. Elle a besoin d'un client vers `rides` (le même geste qu'en 00.7, à vous) et d'un contrôleur HTTP (nouveau, guidé).
+
+### Générer le contrôleur
+
+La CLI sait créer un contrôleur et l'ajouter au module de l'application :
+
+```exec
+cd ~/byte-layers/microservices/hopla && npx nest g controller rides --project gateway --flat --no-spec
+```
+
+> 🔍 **Comprendre la commande**
+>
+> | Morceau | Rôle |
+> |---|---|
+> | `npx nest g controller rides` | crée un contrôleur nommé `rides` : la classe `RidesController`, décorée par `@Controller('rides')` |
+> | `--project gateway` | dans l'application `gateway` du monorepo |
+> | `--flat` | dans `apps/gateway/src`, sans sous-dossier `rides/` |
+> | `--no-spec` | sans fichier de test |
+
+La CLI a créé `apps/gateway/src/rides.controller.ts`, une classe vide, et l'a déclarée dans `apps/gateway/src/app.module.ts`.
+
+### Le client vers rides, à vous
+
+Ouvrez `apps/gateway/src/app.module.ts`. Il déclare encore `AppController` et `AppService`, dont vous avez supprimé les fichiers en 00.4 : c'est pour cela que la gateway ne compile pas.
+
+🚧 **À écrire** : réécrivez `apps/gateway/src/app.module.ts` pour qu'il :
+
+- ne mentionne plus `AppController` ni `AppService` (ni leurs imports) ;
+- déclare un client nommé `'RIDES_CLIENT'` vers `rides`, sur l'adresse lue dans `RIDES_HOST` et `RIDES_PORT`, avec le port de `rides` du contrat par défaut ;
+- garde `RidesController` comme seul contrôleur.
+
+```hint
+C'est la déclaration du module de `rides` (section 00.7), avec un autre nom et l'adresse de `rides`. La gateway n'a pas de service à elle : le tableau `providers` disparaît.
+```
+
+````solution
+`apps/gateway/src/app.module.ts` :
 
 ```ts
-constructor(@Inject('PRICING_CLIENT') private readonly pricing: ClientProxy) {}
+import { Module } from '@nestjs/common';
+import { ClientsModule, Transport } from '@nestjs/microservices';
+import { PORTS } from '@hopla/contracts';
+import { RidesController } from './rides.controller.js';
 
-async request(data: RideRequest): Promise<Ride> {
-  const estimate = await lastValueFrom(
-    this.pricing.send<PriceEstimate, EstimateRequest>(PRICING.estimate, { distanceKm: data.distanceKm }).pipe(
-      timeout(2000),
-      catchError((err: unknown) => throwError(() => new RpcException(pricingFailure(err)))),
-    ),
-  );
-  const ride: Ride = {
-    ...data,
-    id: randomUUID(),
-    status: 'requested',
-    priceCents: estimate.priceCents,
-    requestedAt: new Date().toISOString(),
-  };
-  this.rides.set(ride.id, ride);
-  return ride;
+@Module({
+  imports: [
+    ClientsModule.register([
+      {
+        name: 'RIDES_CLIENT',
+        transport: Transport.TCP,
+        options: {
+          host: process.env.RIDES_HOST ?? '127.0.0.1',
+          port: Number(process.env.RIDES_PORT ?? PORTS.rides),
+        },
+      },
+    ]),
+  ],
+  controllers: [RidesController],
+})
+export class AppModule {}
+```
+````
+
+### Le contrôleur HTTP, guidé : deux familles de décorateurs
+
+Un contrôleur HTTP de Nest et un contrôleur de microservice se ressemblent : dans les deux cas, un décorateur dit **ce qui déclenche** la méthode, un autre dit **d'où viennent ses données**. Seul ce qui arrive change, une requête HTTP ou un message :
+
+| Côté | Ce qui déclenche la méthode | D'où viennent les données |
+|---|---|---|
+| HTTP (gateway) | `@Controller('rides')` sur la classe donne le début de la route ; `@Post()`, `@Get(':id')` sur la méthode, la méthode HTTP et la fin de la route | `@Body()` : le corps JSON de la requête ; `@Param('id')` : le morceau `:id` de l'URL |
+| Microservice (`pricing`, `rides`) | `@MessagePattern(nom)` : le nom du message | `@Payload()` : les données du message |
+
+`@Payload` n'existe donc que côté microservice : la gateway reçoit du HTTP, elle utilise `@Body` et `@Param`.
+
+Une méthode de contrôleur peut renvoyer directement l'`Observable` de `send` : Nest attend la réponse de `rides` et la renvoie au client HTTP, avec le code 201 pour un `POST` réussi, 200 pour un `GET`. Reste le cas d'erreur : une `RpcException` levée dans `rides` revient dans l'`Observable`, mais ce n'est pas une réponse HTTP. Une petite fonction fournie, `toHttpError`, la traduit : son statut quand elle en a un, sinon 502, « mauvaise passerelle », quand `rides` est injoignable. Le bloc suivant l'écrit dans `apps/gateway/src/to-http-error.ts` :
+
+```exec
+cat > ~/byte-layers/microservices/hopla/apps/gateway/src/to-http-error.ts <<'EOF'
+import { HttpException } from '@nestjs/common';
+import { type Observable, catchError, throwError } from 'rxjs';
+
+// Traduit l'erreur d'un service en réponse HTTP : son statut, ou 502 si le service est injoignable.
+export function toHttpError<T>() {
+  return (source: Observable<T>) =>
+    source.pipe(
+      catchError((err: { status?: number; message?: string; code?: string }) => {
+        const status = typeof err.status === 'number' ? err.status : 502;
+        const message = typeof err.status === 'number' ? err.message : `service injoignable (${err.code ?? err.message})`;
+        return throwError(() => new HttpException({ statusCode: status, message }, status));
+      }),
+    );
+}
+EOF
+```
+
+🚧 **À écrire** : remplacez le contenu de `apps/gateway/src/rides.controller.ts` par le squelette suivant, et complétez les `TODO`.
+
+```ts
+import { Body, Controller, Get, Inject, Param, Post } from '@nestjs/common';
+import type { ClientProxy } from '@nestjs/microservices';
+import type { Observable } from 'rxjs';
+import { RIDES, type Ride, type RideRequest } from '@hopla/contracts';
+import { toHttpError } from './to-http-error.js';
+
+@Controller('rides')
+export class RidesController {
+  // TODO : injecter le client RIDES_CLIENT dans une propriété privée rides
+
+  // TODO : le décorateur de POST /rides
+  request(/* TODO : le corps de la requête, une RideRequest */): Observable<Ride> {
+    // TODO : envoyer le corps à rides, en message de demande de course, puis traduire l'erreur
+  }
+
+  // TODO : le décorateur de GET /rides/:id
+  findOne(/* TODO : le morceau :id de l'URL */): Observable<Ride> {
+    // TODO : envoyer l'identifiant à rides, en message de lecture, puis traduire l'erreur
+  }
 }
 ```
 
-Les fichiers complets sont dans le kit, sous [`kit/solutions/00/apps/rides/src`](https://github.com/byte-layers/courses-microservices-nest/tree/main/kit/solutions/00/apps/rides/src).
+```hint
+L'injection est celle du service de `rides`, avec le nom `'RIDES_CLIENT'`. Les paramètres s'écrivent `@Body() body: RideRequest` et `@Param('id') id: string`. Chaque méthode renvoie `this.rides.send<…>(nom, données)` suivi de `.pipe(toHttpError())` ; les noms des messages sont dans `RIDES`.
+```
+
+````solution
+`apps/gateway/src/rides.controller.ts` :
+
+```ts
+import { Body, Controller, Get, Inject, Param, Post } from '@nestjs/common';
+import type { ClientProxy } from '@nestjs/microservices';
+import type { Observable } from 'rxjs';
+import { RIDES, type Ride, type RideRequest } from '@hopla/contracts';
+import { toHttpError } from './to-http-error.js';
+
+@Controller('rides')
+export class RidesController {
+  constructor(@Inject('RIDES_CLIENT') private readonly rides: ClientProxy) {}
+
+  @Post()
+  request(@Body() body: RideRequest): Observable<Ride> {
+    return this.rides.send<Ride, RideRequest>(RIDES.request, body).pipe(toHttpError());
+  }
+
+  @Get(':id')
+  findOne(@Param('id') id: string): Observable<Ride> {
+    return this.rides.send<Ride, string>(RIDES.findOne, id).pipe(toHttpError());
+  }
+}
+```
 ````
 
-Enregistrez les deux fichiers : `rides` redémarre dans le terminal 2. Redemandez alors la même course de 8 km, dans le terminal 4 :
+### Le port de la gateway
+
+Le `main.ts` de la gateway écoute encore sur le port 3000, sur toutes les adresses de la machine. Elle doit écouter sur le port de la gateway du contrat, et seulement sur `127.0.0.1`, comme les deux autres services.
+
+🚧 **À écrire** : dans `apps/gateway/src/main.ts`, remplacez le contenu par un démarrage qui crée l'application HTTP (`NestFactory.create`, comme avant) et l'écoute avec `app.listen(port, adresse)`, l'un lu dans `GATEWAY_PORT` (le port de la gateway du contrat par défaut), l'autre dans `GATEWAY_HOST` (`127.0.0.1` par défaut).
+
+```hint
+`app.listen` prend le port puis l'adresse : `Number(process.env.GATEWAY_PORT ?? PORTS.gateway)`, puis `process.env.GATEWAY_HOST ?? '127.0.0.1'`. N'oubliez pas d'importer `PORTS` depuis `@hopla/contracts`.
+```
+
+````solution
+`apps/gateway/src/main.ts` :
+
+```ts
+import { NestFactory } from '@nestjs/core';
+import { PORTS } from '@hopla/contracts';
+import { AppModule } from './app.module.js';
+
+const app = await NestFactory.create(AppModule);
+await app.listen(Number(process.env.GATEWAY_PORT ?? PORTS.gateway), process.env.GATEWAY_HOST ?? '127.0.0.1');
+```
+````
+
+Le contrôle suivant compile la gateway, sans la lancer :
+
+```verify
+cd ~/byte-layers/microservices/hopla || exit 1
+grep -q "RIDES_CLIENT" apps/gateway/src/app.module.ts || { echo "app.module.ts ne déclare pas le client RIDES_CLIENT."; exit 1; }
+npx tsc --noEmit -p apps/gateway/tsconfig.app.json || { echo "La gateway ne compile pas : lisez l'erreur ci-dessus (fichier et ligne)."; exit 1; }
+echo "La gateway compile."
+```
+
+📖 [Les contrôleurs HTTP de Nest](https://docs.nestjs.com/controllers) · [L'injection d'un client](https://docs.nestjs.com/microservices/basics#client).
+
+## 00.9 - Lancer la gateway et demander une course
+
+<!-- goal: run, observe -->
+
+Dans le **terminal 3**, lancez la gateway :
 
 ```exec
-curl -s -X POST http://127.0.0.1:28700/rides -H 'Content-Type: application/json' -d '{"riderId":"r-42","pickup":"Capitole","dropoff":"Gare Matabiau","distanceKm":8}'
+label: "gateway (laisser tourner)"
+---
+cd ~/byte-layers/microservices/hopla && npx nest start gateway --watch
 ```
 
-La course a maintenant un prix : 2,50 € plus 8 × 1,20 €, soit 12,10 €. Gardez son identifiant (`id`) : la section suivante s'en sert.
+Le terminal finit cette fois par `Nest application successfully started` : c'est une application HTTP, pas un microservice. Le contrôle suivant vérifie que les trois services écoutent sur leur port :
+
+```verify
+for p in 28700 28711 28712; do node -e "require('net').connect($p, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))" || { echo "Rien n'écoute sur le port $p : lisez le terminal du service."; exit 1; }; done
+echo "pricing, rides et gateway tournent."
+```
+
+Dans le **terminal 4**, demandez une course de 8 km, cette fois en HTTP, comme le ferait l'application mobile :
+
+```exec
+curl -s -w ' %{http_code}\n' -X POST http://127.0.0.1:28700/rides -H 'Content-Type: application/json' -d '{"riderId":"r-42","pickup":"Capitole","dropoff":"Gare Matabiau","distanceKm":8}'
+```
+
+| Option | Rôle |
+|---|---|
+| `-s` | silencieux : n'affiche que la réponse |
+| `-w ' %{http_code}\n'` | écrit le code HTTP de la réponse après son corps |
+| `-X POST` | la méthode HTTP |
+| `-H 'Content-Type: application/json'` | annonce un corps JSON, pour que Nest le lise |
+| `-d '…'` | le corps de la requête |
+
+La gateway répond 201, « créé », avec la course et son prix. Gardez son identifiant (`id`) : la section 00.10 s'en sert.
 
 ```
-{"riderId":"r-42","pickup":"Capitole","dropoff":"Gare Matabiau","distanceKm":8,"id":"04cf5c85-54ea-4d5a-9b19-603d89be059d","status":"requested","priceCents":1210,"requestedAt":"2026-11-26T22:32:39.584Z"}
+{"riderId":"r-42","pickup":"Capitole","dropoff":"Gare Matabiau","distanceKm":8,"id":"15d6ce12-7d2b-4ea8-b412-05981cd17680","status":"requested","priceCents":1210,"requestedAt":"2026-11-28T13:03:20.464Z"} 201
 ```
+
+La requête a fait le trajet complet : la gateway a envoyé le message `rides.request` à `rides`, qui a envoyé `pricing.estimate` à `pricing`, et chaque réponse est revenue par le même chemin. Relisez maintenant cette course, puis une course qui n'existe pas, en remplaçant `<id>` par son identifiant :
+
+```exec
+curl -s -w ' %{http_code}\n' http://127.0.0.1:28700/rides/<id> && curl -s -w ' %{http_code}\n' http://127.0.0.1:28700/rides/abc
+```
+
+La première répond 200 avec la course. La seconde répond par une erreur 404 :
+
+```
+{"statusCode":404,"message":"Course abc inconnue"} 404
+```
+
+La `RpcException` levée dans `rides` a traversé le réseau jusqu'à la gateway, dans l'`Observable` de `send`, et `toHttpError` l'a transformée en réponse 404. Les courses vivent en mémoire de `rides` : à chaque redémarrage du service, par exemple à chaque fichier enregistré, elles disparaissent.
+
+Suivez maintenant une erreur sur tout le trajet : demandez une course sans distance.
+
+```exec
+curl -s -w ' %{http_code}\n' -X POST http://127.0.0.1:28700/rides -H 'Content-Type: application/json' -d '{"riderId":"r-42","pickup":"Capitole","dropoff":"Gare Matabiau"}'
+```
+
+La gateway et `rides` laissent passer la demande ; c'est `pricing` qui la refuse, et son erreur remonte jusqu'au client :
+
+```
+{"statusCode":400,"message":"distanceKm doit être un nombre positif"} 400
+```
+
+> ⚖️ **Pas de validation à l'entrée.** Une demande invalide traverse deux services avant d'être refusée. En vrai, la gateway la vérifie dès l'arrivée, avec un DTO et le `ValidationPipe` de Nest.
 
 Le contrôle suivant demande une course de 8 km à la gateway et attend le prix de 1210 centimes :
 
 ```verify
-R=$(curl -s -X POST http://127.0.0.1:28700/rides -H 'Content-Type: application/json' -d '{"riderId":"r-check","pickup":"A","dropoff":"B","distanceKm":8}')
-echo "$R" | grep -q '"priceCents":1210' && { echo "La course a son prix : 12,10 € pour 8 km."; exit 0; }
-echo "$R" | grep -q '"priceCents":0' && { echo "Le prix vaut toujours 0 : rides n'appelle pas encore pricing (section 00.9)."; exit 1; }
+R=$(curl -s -m 5 -X POST http://127.0.0.1:28700/rides -H 'Content-Type: application/json' -d '{"riderId":"r-check","pickup":"A","dropoff":"B","distanceKm":8}')
+echo "$R" | grep -q '"priceCents":1210' && { echo "La gateway crée une course à 12,10 €."; exit 0; }
+[ -z "$R" ] && { echo "La gateway ne répond pas sur le port 28700 : lisez le terminal 3."; exit 1; }
 echo "Réponse inattendue de la gateway : $R"
-echo "Lisez les terminaux 1 et 2 : une erreur de compilation ou de démarrage s'y affiche."
+echo "Lisez les terminaux 1 à 3 : une erreur de compilation ou de démarrage s'y affiche peut-être."
 exit 1
 ```
 
-📖 [`ClientsModule` et l'injection d'un client](https://docs.nestjs.com/microservices/basics#client) · [Les opérateurs RxJS `timeout`](https://rxjs.dev/api/operators/timeout) et [`catchError`](https://rxjs.dev/api/operators/catchError).
-
 ## 00.10 - 🧪 Une panne franche : pricing s'arrête
+
+<!-- goal: run, observe -->
 
 Une demande de course passe maintenant par trois services, l'un après l'autre, et chacun attend la réponse du suivant : c'est un **appel synchrone**. Le diagramme suivant montre le trajet d'une demande qui réussit :
 
@@ -538,7 +1067,7 @@ sequenceDiagram
   G-->>C: 201 et la course
 ```
 
-Que se passe-t-il si le dernier maillon manque ? Dans le terminal 1, arrêtez `pricing` avec Ctrl+C. Redemandez ensuite une course dans le terminal 4, en affichant le code HTTP de la réponse :
+Que se passe-t-il si le dernier maillon manque ? Dans le terminal 1, arrêtez `pricing` avec Ctrl+C. Redemandez ensuite une course dans le terminal 4 :
 
 ```exec
 curl -s -w ' %{http_code}\n' -X POST http://127.0.0.1:28700/rides -H 'Content-Type: application/json' -d '{"riderId":"r-42","pickup":"Capitole","dropoff":"Gare Matabiau","distanceKm":8}'
@@ -550,7 +1079,7 @@ La demande échoue tout de suite, alors que `rides` et la gateway tournent :
 {"statusCode":503,"message":"pricing est injoignable (ECONNREFUSED)"} 503
 ```
 
-Lisez maintenant la course créée à la fin de la section 00.9, en remplaçant `<id>` par son identifiant. Une course plus ancienne a disparu : `rides` garde ses courses en mémoire, et chaque redémarrage du service, à chaque fichier enregistré, les efface.
+Relisez maintenant la course créée en 00.9, en remplaçant `<id>` par son identifiant :
 
 ```exec
 curl -s -w ' %{http_code}\n' http://127.0.0.1:28700/rides/<id>
@@ -558,13 +1087,15 @@ curl -s -w ' %{http_code}\n' http://127.0.0.1:28700/rides/<id>
 
 La lecture répond toujours 200 : elle n'a pas besoin de `pricing`.
 
-Une panne de `pricing` empêche donc de commander une course, même si tout le reste fonctionne : dans une chaîne d'appels synchrones, **la disponibilité de l'ensemble dépend de celle de chaque maillon**. C'est le début d'une **panne en cascade**. Le message est au moins clair, grâce au `catchError` : sans lui, la gateway ne recevrait qu'un `Internal server error`.
+Une panne de `pricing` empêche donc de commander une course, même si tout le reste fonctionne : dans une chaîne d'appels synchrones, **la disponibilité de l'ensemble dépend de celle de chaque maillon**. C'est le début d'une **panne en cascade**. Le message est au moins clair, grâce au `catchError` de `rides` : sans lui, la gateway ne recevrait qu'un `Internal server error`.
 
 Relancez `pricing` dans le terminal 1 avec le bloc « pricing (laisser tourner) » de la section 00.6. `rides` se reconnecte tout seul à l'appel suivant : redemandez une course, elle a de nouveau son prix.
 
 ## 00.11 - 🧪 Un service lent : pricing ralentit, le `timeout` coupe
 
-Une panne franche se voit tout de suite. Un service **lent** est plus traître : sans limite, chaque appelant attend, et les requêtes s'empilent. C'est le rôle du `timeout(2000)` que vous avez écrit. Le diagramme suivant montre ce qui va se passer :
+<!-- goal: run, observe -->
+
+Une panne franche se voit tout de suite. Un service **lent** est plus traître : sans limite, chaque appelant attend, et les requêtes s'empilent. C'est le rôle du `timeout(2000)` que vous avez écrit dans `rides`. Le diagramme suivant montre ce qui va se passer :
 
 ```mermaid
 sequenceDiagram
@@ -581,7 +1112,7 @@ sequenceDiagram
   Note over P: répond à 3 s, trop tard
 ```
 
-Dans le terminal 1, arrêtez `pricing` (Ctrl+C), puis relancez-le avec un retard de 3 secondes par réponse, grâce à la variable `PRICING_DELAY_MS` que lit le contrôleur. Si vous oubliez d'arrêter l'ancien, le nouveau échoue avec `EADDRINUSE` : le port 28712 est déjà pris.
+Dans le terminal 1, arrêtez `pricing` (Ctrl+C), puis relancez-le avec un retard de 3 secondes par réponse, grâce à la variable `PRICING_DELAY_MS` que lit son contrôleur. Si vous oubliez d'arrêter l'ancien, le nouveau échoue avec `EADDRINUSE` : le port 28712 est déjà pris.
 
 ```exec
 label: "pricing lent (laisser tourner)"
@@ -615,19 +1146,21 @@ echo "pricing répond de nouveau sans retard."
 
 ## 00.12 - Committer l'étape
 
-Votre code de l'étape est prêt : enregistrez-le dans Git avant de passer à la suite, pour pouvoir y revenir. Si Git répond `nothing to commit`, c'est que tout est déjà enregistré, par exemple après un rattrapage.
+Votre code de l'étape est prêt : enregistrez-le dans Git, en premier commit du dépôt, pour pouvoir y revenir. L'option `-c` donne une identité de commit pour cette seule commande, au cas où Git n'en connaît pas encore.
 
 ```exec
-cd ~/byte-layers/microservices/hopla && git add -A && git -c user.name=Lab -c user.email=lab@example.com commit -q -m "Étape 00 : pricing répond, rides l'appelle"
+cd ~/byte-layers/microservices/hopla && git add -A && git -c user.name=Lab -c user.email=lab@example.com commit -q -m "Étape 00 : trois services qui se parlent en TCP"
 ```
 
-Les trois services peuvent rester lancés, ou s'arrêter avec Ctrl+C dans chaque terminal ; l'étape suivante dira lesquels relancer.
+Les trois services peuvent rester lancés, ou s'arrêter avec Ctrl+C dans chaque terminal ; l'étape suivante dit lesquels relancer.
 
 ## Récap
 
-- Hopla compte trois services : la **gateway**, seule ouverte aux clients en HTTP, et `rides` et `pricing`, des **microservices Nest** qui écoutent des messages en **TCP**.
-- Un service répond à un message avec `@MessagePattern(nom)` et lit ses données avec `@Payload()` ; un autre l'appelle avec un `ClientProxy`, déclaré par `ClientsModule.register` et injecté par son nom, et sa méthode `send` (requête-réponse).
-- Le paquet `@hopla/contracts` garde les noms des messages, les types et les ports au même endroit pour tous les services.
+- La CLI de Nest crée le projet (`nest new`), puis le passe en **monorepo** dès qu'on lui ajoute une application (`nest g app`) ou une bibliothèque (`nest g lib`) ; `nest-cli.json` liste les projets, et `nest start <app> --watch` en lance un.
+- Un **microservice Nest** démarre avec `NestFactory.createMicroservice` et un transport, ici **TCP** ; il répond à un message avec `@MessagePattern(nom)` et lit ses données avec `@Payload()`.
+- Un service en appelle un autre avec un `ClientProxy`, déclaré par `ClientsModule.register`, injecté par son nom avec `@Inject`, et sa méthode `send` (requête-réponse).
+- La gateway est une application HTTP : `@Post`, `@Get` et `@Body`, `@Param` y jouent le rôle de `@MessagePattern` et `@Payload`.
+- La bibliothèque `@hopla/contracts` garde les noms des messages, les types et les ports au même endroit pour tous les services.
 - Une erreur dans un microservice revient à l'appelant dans l'`Observable` ; `RpcException`, `catchError` et la gateway la traduisent en code HTTP lisible.
 - Dans une chaîne d'appels synchrones, la panne ou la lenteur d'un service bloque toute la demande ; un `timeout` limite l'attente, sans régler le fond.
 
