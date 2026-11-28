@@ -1,7 +1,7 @@
 // Réglages : où joindre chaque service
 export const PORTS = { gateway: 28700, rides: 28711, pricing: 28712 } as const;
 
-// Noms des messages
+// Noms des messages : un objet par service appelé, une clé par message
 export const RIDES = { request: 'rides.request', findOne: 'rides.find-one' } as const;
 export const PRICING = { estimate: 'pricing.estimate' } as const;
 

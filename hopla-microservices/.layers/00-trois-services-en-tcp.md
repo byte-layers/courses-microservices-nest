@@ -221,8 +221,9 @@ cat > ~/byte-layers/microservices/hopla/libs/contracts/src/index.ts <<'EOF'
 // Réglages : où joindre chaque service
 export const PORTS = { gateway: 28700, rides: 28711, pricing: 28712 } as const;
 
-// Noms des messages
-// TODO : RIDES et PRICING
+// Noms des messages : un objet par service appelé, une clé par message
+export const RIDES = { request: 'rides.request' /* TODO : findOne */ } as const;
+// TODO : PRICING
 
 // Forme des données échangées
 export interface RideRequest {
@@ -270,7 +271,7 @@ Ouvrez le fichier pour le lire :
 
 Le prix est en **centimes** (`priceCents`), un entier : on évite ainsi les erreurs d'arrondi des nombres à virgule sur des montants.
 
-🚧 **À écrire** : à la place du `TODO`, déclarez les noms des trois messages de l'étape, un objet exporté par service appelé, avec `as const` :
+🚧 **À écrire** : le contrat déclare déjà le premier message, la demande de course : dans l'objet `RIDES`, la clé `request` vaut `'rides.request'`, le nom que le service `rides` écoutera. Sur ce modèle, remplacez les deux `TODO` : ajoutez à `RIDES` la clé `findOne`, puis déclarez l'objet `PRICING` sur la ligne suivante. Les trois messages de l'étape :
 
 | Objet | Clé | Message | Qui le reçoit |
 |---|---|---|---|
@@ -281,14 +282,14 @@ Le prix est en **centimes** (`priceCents`), un entier : on évite ainsi les erre
 Le nom d'un message est une simple chaîne. Le préfixer par le service qui le reçoit (`rides.`, `pricing.`) évite les collisions quand les services se multiplient. **`as const`** fait garder à TypeScript la valeur exacte (`'rides.request'`) plutôt que le type `string` : une faute de frappe dans un nom devient une erreur de compilation au lieu d'un message que personne ne reçoit.
 
 ```hint
-Sur le modèle de `PORTS`, juste au-dessus : `export const NOM = { clé: 'valeur', … } as const;`, une ligne par objet.
+Les clés d'un objet se séparent par une virgule : `{ request: 'rides.request', findOne: '…' }`. `PRICING` s'écrit comme `RIDES`, sur une ligne : `export const PRICING = { … } as const;`.
 ```
 
 ````solution
 `libs/contracts/src/index.ts` :
 
 ```ts
-// Noms des messages
+// Noms des messages : un objet par service appelé, une clé par message
 export const RIDES = { request: 'rides.request', findOne: 'rides.find-one' } as const;
 export const PRICING = { estimate: 'pricing.estimate' } as const;
 ```
