@@ -86,12 +86,15 @@ try:
             if num == '00.8' and execs == 1: check('le contrôleur généré est déclaré dans le module', 'RidesController' in open(os.path.join(HOPLA, 'apps/gateway/src/app.module.ts')).read(), block)
             if num == '00.8' and execs == 2: learner_writes('apps/gateway/src/app.module.ts', 'apps/gateway/src/to-http-error.ts', 'apps/gateway/src/rides.controller.ts', 'apps/gateway/src/main.ts')
             if num == '00.9' and 'POST' in body and 'distanceKm":8' in body: check('201 avec le prix', out.endswith('201') and '"priceCents":1210' in out, block)
-            if num == '00.9' and '/rides/abc' in body: check('200 puis 404', ' 200\n' in out + '\n' and out.endswith('404'), block)
+            if num == '00.9' and '/rides/abc' in body:
+                check('404 pour une course inconnue', out.endswith('404'), block)
+                # le bloc à taper (```bash, avec l'identifiant de l'apprenant)
+                check('la course créée répond 200', sh(f"curl -s -w ' %{{http_code}}' http://127.0.0.1:28700/rides/{last_id}")[1].endswith('200'))
             if num == '00.9' and 'POST' in body and 'distanceKm' not in body.split("-d '")[1]: check('400 venu de pricing', out.endswith('400'), block)
             if num == '00.10' and 'POST' in body: check('503 quand pricing est arrêté', out.endswith('503') and 'ECONNREFUSED' in out, block)
-            if num == '00.10' and 'POST' not in body: check('la course de 00.9 répond 200', out.endswith('200'), block)
             if num == '00.11' and 'curl' in body: check('504 au bout de 2 s', ' 504 en ' in out and 1.8 < dt < 2.8, block)
             if num == '00.12': check('le commit est fait', sh('cd ~/byte-layers/microservices/hopla && git log --oneline | grep -q .')[0] == 0, block)
+        if num == '00.10': check('la course de 00.9 répond 200 sans pricing', sh(f"curl -s -w ' %{{http_code}}' http://127.0.0.1:28700/rides/{last_id}")[1].endswith('200'))
         if num == '00.10': start('pricing', 'cd ~/byte-layers/microservices/hopla && npx nest start pricing --watch')  # « relancez pricing »
 finally:
     for name in list(procs): stop(name)

@@ -52,7 +52,7 @@ Entre les services, Nest propose plusieurs **transports** : la manière dont un 
 
 Un **`Observable`** est l'objet de la bibliothèque RxJS qui représente des valeurs à venir ; ici, il n'en portera qu'une, la réponse du service appelé. `send` attend cette réponse : c'est le mode **requête-réponse**, celui de cette étape. Nest a aussi un mode **événement**, `emit` d'un côté et `@EventPattern` de l'autre, où l'appelant n'attend rien ; l'étape 01 s'en sert.
 
-> 💡 **Remarque.** Un message TCP de Nest ne porte que sa longueur, son nom, ses données et un identifiant : pas de ligne de requête ni d'en-têtes comme en HTTP, et le client garde sa connexion ouverte d'un message à l'autre. Entre des services qui s'appellent des milliers de fois, les messages sont donc plus petits, et chaque appel un peu plus rapide. En contrepartie, ce format est propre à Nest : aucune bibliothèque courante d'un autre langage ne le parle. En production, on choisit plutôt gRPC, qui garde cet avantage avec un format standard, HTTP, ou un courtier de messages. Les étapes 01 et 02 passent à RabbitMQ et Kafka, et le code de vos contrôleurs changera très peu : c'est l'intérêt de l'abstraction des transports de Nest.
+> 💡 **Remarque.** Un message TCP de Nest ne porte que sa longueur, son nom, ses données et un identifiant : pas de ligne de requête ni d'en-têtes comme en HTTP, et le client garde sa connexion ouverte d'un message à l'autre. Entre des services qui s'appellent des milliers de fois, les messages sont donc plus petits, et chaque appel coûte en général un peu moins. En contrepartie, ce format est propre à Nest : aucune bibliothèque courante d'un autre langage ne le parle. En production, on choisit plutôt HTTP, gRPC (qui garde cet avantage avec un format standard) ou un courtier de messages. Les étapes 01 et 02 passent à RabbitMQ et Kafka, et le code de vos contrôleurs changera très peu : c'est l'intérêt de l'abstraction des transports de Nest.
 
 📖 [Les micro-services avec NestJS](https://docs.nestjs.com/microservices/basics).
 
@@ -76,7 +76,7 @@ mkdir -p ~/byte-layers/microservices && cd ~/byte-layers/microservices && npx -y
 > | `--package-manager npm` | installe les dépendances avec npm |
 > | `--skip-git` | sans créer de dépôt Git : vous le créez vous-même en 00.4 |
 > | `--no-observe` | sans le module de télémétrie `@nestjs/observe`, relié à un service en ligne |
-> | `--skip-skills` | sans les consignes pour assistants de code |
+> | `--skip-skills` | sans les fichiers de skills pour assistants de code ; la CLI écrit tout de même un court `AGENTS.md`, qui renvoie à la doc de Nest |
 > | `--no-interactive` | sans poser de questions |
 
 La commande prend une demi-minute environ, le temps d'installer les dépendances, et finit par `Successfully created project hopla`. Avec npm 11 (livré avec Node 24) sur macOS, elle peut afficher un avertissement `allow-scripts` qui cite `fsevents` : npm n'exécute plus les scripts d'installation des paquets sans votre accord. `fsevents` est un paquet facultatif, propre à macOS, dont le lab n'a pas besoin : vous pouvez ignorer l'avertissement.
@@ -105,7 +105,7 @@ async function bootstrap() {
 await bootstrap();
 ```
 
-`NestFactory.create` construit une application **HTTP** à partir du module. C'est cette ligne qui changera pour `rides` et `pricing`, qui ne parleront pas HTTP.
+Le projet est en modules ES (`"type": "module"` dans `package.json`) : c'est pourquoi les imports locaux finissent par `.js`, l'extension du fichier compilé, et pourquoi `await bootstrap()` peut s'écrire hors d'une fonction. `NestFactory.create` construit une application **HTTP** à partir du module. C'est cette ligne qui changera pour `rides` et `pricing`, qui ne parleront pas HTTP.
 
 Le contrôle suivant vérifie que le projet est créé :
 
@@ -250,7 +250,16 @@ export interface PriceEstimate {
 EOF
 ```
 
-`cat > fichier <<'EOF'` écrit dans le fichier tout le texte qui suit, jusqu'à la ligne `EOF`. Ouvrez le fichier pour le lire :
+> 🔍 **Comprendre la commande**
+>
+> | Morceau | Rôle |
+> |---|---|
+> | `cat > …/index.ts` | écrit ce que `cat` reçoit dans le fichier, en remplaçant son contenu |
+> | `<<'EOF'` | donne à `cat` tout le texte qui suit, jusqu'à la ligne `EOF` ; les guillemets autour de `EOF` empêchent le shell de toucher au texte (aucune variable remplacée) |
+>
+> Les blocs suivants qui fournissent un fichier utilisent la même construction.
+
+Ouvrez le fichier pour le lire :
 
 | Partie | Ce qu'elle contient |
 |---|---|
@@ -537,7 +546,7 @@ Cette partie est volontairement moins guidée : vous avez écrit les mêmes piè
 | `request` | la demande de course du contrat | une `RideRequest` | `Promise<Ride>`, le résultat de `ridesService.request(…)` |
 | `findOne` | la lecture d'une course du contrat | l'identifiant de la course, une `string` | `Ride`, le résultat de `ridesService.findOne(…)` |
 
-Le contrôleur ne compile pas tant que le service n'a pas ces deux méthodes : vous l'écrivez juste après.
+Le contrôleur ne compile pas tant que le service n'a pas ces deux méthodes : vous complétez le service juste après.
 
 ```hint
 Le `main.ts` est celui de `pricing`, où `Pricing`, `PRICING` et `pricing` deviennent `Rides`, `RIDES` et `rides`. Dans le contrôleur, les deux noms de messages sont dans l'objet `RIDES` du contrat. Le paramètre de `findOne` est décoré par `@Payload()` comme celui de `request` : les données du message sont ici une simple chaîne.
@@ -720,9 +729,9 @@ const estimate = await lastValueFrom(
 |---|---|
 | `this.pricing.send<PriceEstimate, EstimateRequest>(nom, données)` | envoie le message ; les deux types disent ce qu'on reçoit et ce qu'on envoie ; les données sont une `EstimateRequest`, qui ne porte que la distance |
 | `.pipe(…)` | applique des opérateurs RxJS à la réponse, dans l'ordre |
-| `timeout(2000)` | échoue si aucune réponse n'arrive en 2 secondes, au lieu d'attendre sans fin |
+| `timeout(ms)` | échoue si aucune réponse n'arrive dans le délai donné en millisecondes, au lieu d'attendre sans fin |
 | `catchError(…)` | intercepte l'échec : délai dépassé, service injoignable, ou erreur renvoyée par `pricing` |
-| `throwError(() => new RpcException(pricingFailure(err)))` | relance l'échec comme une erreur de microservice, que la gateway saura traduire en HTTP |
+| `throwError(() => erreur)` | relance une erreur dans l'`Observable` ; ici une `RpcException`, l'erreur de microservice que la gateway saura traduire en HTTP, construite avec ce que renvoie `pricingFailure` |
 | `lastValueFrom(…)` | transforme l'`Observable` en promesse, résolue avec la réponse |
 
 🚧 **À écrire** dans `apps/rides/src/rides.service.ts`, en trois gestes :
@@ -1063,13 +1072,19 @@ La gateway répond 201, « créé », avec la course et son prix. Gardez son ide
 {"riderId":"r-42","pickup":"Capitole","dropoff":"Gare Matabiau","distanceKm":8,"id":"15d6ce12-7d2b-4ea8-b412-05981cd17680","status":"requested","priceCents":1210,"requestedAt":"2026-11-28T13:03:20.464Z"} 201
 ```
 
-La requête a fait le trajet complet : la gateway a envoyé le message `rides.request` à `rides`, qui a envoyé `pricing.estimate` à `pricing`, et chaque réponse est revenue par le même chemin. Relisez maintenant cette course, puis une course qui n'existe pas, en remplaçant `<id>` par son identifiant :
+La requête a fait le trajet complet : la gateway a envoyé le message `rides.request` à `rides`, qui a envoyé `pricing.estimate` à `pricing`, et chaque réponse est revenue par le même chemin. Relisez maintenant cette course : tapez la commande suivante dans le terminal 4, en remplaçant `<id>` par son identifiant (le bouton ▶ ne connaît pas votre identifiant).
 
-```exec
-curl -s -w ' %{http_code}\n' http://127.0.0.1:28700/rides/<id> && curl -s -w ' %{http_code}\n' http://127.0.0.1:28700/rides/abc
+```bash
+curl -s -w ' %{http_code}\n' http://127.0.0.1:28700/rides/<id>
 ```
 
-La première répond 200 avec la course. La seconde répond par une erreur 404 :
+Elle répond 200 avec la course. Demandez ensuite une course qui n'existe pas :
+
+```exec
+curl -s -w ' %{http_code}\n' http://127.0.0.1:28700/rides/abc
+```
+
+La course `abc` n'existe pas : `rides` lève une `RpcException` avec le statut 404, que `toHttpError` traduit en réponse HTTP 404 :
 
 ```
 {"statusCode":404,"message":"Course abc inconnue"} 404
@@ -1136,9 +1151,9 @@ La demande échoue tout de suite, alors que `rides` et la gateway tournent :
 {"statusCode":503,"message":"pricing est injoignable (ECONNREFUSED)"} 503
 ```
 
-Relisez maintenant la course créée en 00.9, en remplaçant `<id>` par son identifiant :
+Relisez maintenant la course créée en 00.9 : tapez la même commande qu'en 00.9, avec son identifiant.
 
-```exec
+```bash
 curl -s -w ' %{http_code}\n' http://127.0.0.1:28700/rides/<id>
 ```
 
