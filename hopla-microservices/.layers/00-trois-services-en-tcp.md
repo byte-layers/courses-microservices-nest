@@ -192,7 +192,13 @@ Faites enfin de ce dossier un dépôt Git. `--skip-git` n'a pas créé de `.giti
 cd ~/byte-layers/microservices/hopla && printf 'node_modules/\ndist/\n' > .gitignore && git init -q
 ```
 
-`printf` écrit ses deux lignes (`\n` est un retour à la ligne) dans `.gitignore` ; `git init -q` crée le dépôt sans message.
+> 🔍 **Comprendre la commande**
+>
+> | Morceau | Rôle |
+> |---|---|
+> | `printf 'node_modules/\ndist/\n'` | écrit deux lignes ; `\n` est un retour à la ligne |
+> | `> .gitignore` | envoie ce texte dans le fichier `.gitignore`, créé ou remplacé |
+> | `git init -q` | crée le dépôt Git, sans message |
 
 ```verify
 cd ~/byte-layers/microservices/hopla 2>/dev/null || { echo "Le dossier ~/byte-layers/microservices/hopla n'existe pas."; exit 1; }
