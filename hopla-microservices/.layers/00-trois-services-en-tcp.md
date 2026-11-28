@@ -212,7 +212,7 @@ echo "Le monorepo est prêt : gateway, rides, pricing et contracts."
 
 ## 00.5 - Le contrat partagé entre les services
 
-Pour qu'un message arrive, l'appelant et l'appelé doivent s'accorder sur son **nom** et sur la **forme de ses données**. Plutôt que de recopier ces chaînes dans chaque service, Hopla les range dans la bibliothèque `@hopla/contracts`, que les trois services importent. Ce contrat vous est fourni : le bloc suivant l'écrit dans `libs/contracts/src/index.ts`, à la place de ce qu'y a mis la CLI.
+Pour qu'un message arrive, l'appelant et l'appelé doivent s'accorder sur son **nom** et sur la **forme de ses données**. Plutôt que de recopier ces chaînes dans chaque service, Hopla les range dans la bibliothèque `@hopla/contracts`, que les trois services importent. Le bloc suivant écrit dans `libs/contracts/src/index.ts`, à la place de ce qu'y a mis la CLI, les ports et la forme des données ; les noms des messages, c'est vous qui les écrirez juste après.
 
 ```exec
 cat > ~/byte-layers/microservices/hopla/libs/contracts/src/index.ts <<'EOF'
@@ -220,8 +220,7 @@ cat > ~/byte-layers/microservices/hopla/libs/contracts/src/index.ts <<'EOF'
 export const PORTS = { gateway: 28700, rides: 28711, pricing: 28712 } as const;
 
 // Noms des messages
-export const RIDES = { request: 'rides.request', findOne: 'rides.find-one' } as const;
-export const PRICING = { estimate: 'pricing.estimate' } as const;
+// TODO : RIDES et PRICING
 
 // Forme des données échangées
 export interface RideRequest {
@@ -264,11 +263,34 @@ Ouvrez le fichier pour le lire :
 | Partie | Ce qu'elle contient |
 |---|---|
 | `PORTS` | le port de chaque service |
-| `RIDES`, `PRICING` | les noms des messages, un objet par service appelé ; `as const` garde les valeurs exactes (`'rides.request'`) et non le simple type `string` |
 | `RideRequest`, `Ride` | une demande de course, et la course créée : la demande, plus son identifiant, son statut, son prix et sa date |
 | `EstimateRequest`, `PriceEstimate` | la question posée à `pricing`, et sa réponse |
 
 Le prix est en **centimes** (`priceCents`), un entier : on évite ainsi les erreurs d'arrondi des nombres à virgule sur des montants.
+
+🚧 **À écrire** : à la place du `TODO`, déclarez les noms des trois messages de l'étape, un objet exporté par service appelé, avec `as const` :
+
+| Objet | Clé | Message | Qui le reçoit |
+|---|---|---|---|
+| `RIDES` | `request` | `rides.request` | `rides` : demander une course |
+| `RIDES` | `findOne` | `rides.find-one` | `rides` : lire une course |
+| `PRICING` | `estimate` | `pricing.estimate` | `pricing` : estimer un prix |
+
+Le nom d'un message est une simple chaîne. Le préfixer par le service qui le reçoit (`rides.`, `pricing.`) évite les collisions quand les services se multiplient. **`as const`** fait garder à TypeScript la valeur exacte (`'rides.request'`) plutôt que le type `string` : une faute de frappe dans un nom devient une erreur de compilation au lieu d'un message que personne ne reçoit.
+
+```hint
+Sur le modèle de `PORTS`, juste au-dessus : `export const NOM = { clé: 'valeur', … } as const;`, une ligne par objet.
+```
+
+````solution
+`libs/contracts/src/index.ts` :
+
+```ts
+// Noms des messages
+export const RIDES = { request: 'rides.request', findOne: 'rides.find-one' } as const;
+export const PRICING = { estimate: 'pricing.estimate' } as const;
+```
+````
 
 > ⚖️ **Un seul fichier pour trois sortes de choses.** Ce contrat mêle des **réglages** (les ports, qui changent d'un environnement à l'autre), les **noms des messages** et la **forme des données**. On le garde en un fichier pour avancer. Dans un vrai projet, on le découpe, par exemple en `settings.ts`, `messages.ts` et `types.ts` que réexporte `index.ts`, pour que chaque fichier n'ait qu'une raison de changer (le principe de responsabilité unique, le S de SOLID) ; et les réglages viennent plutôt de variables d'environnement.
 
@@ -278,7 +300,9 @@ Le contrôle compile la bibliothèque :
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
-grep -q "pricing.estimate" libs/contracts/src/index.ts || { echo "Le contrat n'est pas écrit : relancez le bloc de la section 00.5."; exit 1; }
+grep -q "PriceEstimate" libs/contracts/src/index.ts || { echo "Le contrat n'est pas écrit : relancez le bloc de la section 00.5."; exit 1; }
+for m in rides.request rides.find-one pricing.estimate; do grep -q "'$m'" libs/contracts/src/index.ts || { echo "Le message $m n'est pas déclaré dans le contrat."; exit 1; }; done
+grep -q "TODO" libs/contracts/src/index.ts && { echo "Il reste le TODO : remplacez-le par RIDES et PRICING."; exit 1; }
 npx tsc --noEmit -p libs/contracts/tsconfig.lib.json || { echo "Le contrat ne compile pas : lisez l'erreur ci-dessus."; exit 1; }
 echo "Le contrat compile."
 ```

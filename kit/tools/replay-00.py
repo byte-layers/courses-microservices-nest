@@ -65,6 +65,7 @@ try:
             label = re.match(r'label: "(.*)"\n---\n', body); body = body.split('\n---\n', 1)[-1] if label else body
             if kind == 'verify':
                 verifies += 1
+                if num == '00.5': learner_writes('libs/contracts/src/index.ts')  # « À écrire » : les noms des messages
                 if num == '00.11' and verifies == 2: start('pricing', 'cd ~/byte-layers/microservices/hopla && npx nest start pricing --watch')
                 c, out, _ = sh(body); check('verify : ' + (out.splitlines()[-1][:120] if out else ''), c == 0, block)
                 continue
