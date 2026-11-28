@@ -7,7 +7,7 @@ Dans cette première étape, vous créez Hopla de zéro : trois services NestJS,
 
 > **Contrat de niveau.** Vous connaissez TypeScript, Node.js, npm et au moins un framework web. NestJS n'est pas un prérequis : sa CLI, la structure d'un projet et ses décorateurs sont expliqués à leur première apparition. Ce qui est propre aux micro-services (le transport TCP de Nest, les messages, le client qui appelle un autre service, les erreurs entre services) est le sujet du lab.
 
-Le guidage suit une règle simple : **ce qui est nouveau est guidé, ce qui se répète est à vous**. `pricing` est le service de référence, construit pas à pas (00.6). Ce que `rides` et la gateway reprennent de son motif est moins guidé, avec un indice et une solution en recours ; ce qu'ils apportent de neuf (le client, le contrôleur HTTP, la traduction des erreurs) est guidé comme `pricing`. Les sections 00.1 et 00.5 sont du **support** (vérifier l'outil, poser le contrat fourni) ; 00.10 et 00.11 sont des expériences à observer.
+Le guidage suit une règle simple : **ce qui est nouveau est guidé, ce qui se répète est à vous**. `pricing` est le service de référence, construit pas à pas (00.6). Ce que `rides` et la gateway reprennent de son motif est moins guidé, avec un indice et une solution en recours ; ce qu'ils apportent de neuf (le client, le contrôleur HTTP, la traduction des erreurs) est guidé comme `pricing`. La section 00.1 est du **support** (vérifier l'outil) ; en 00.5, le contrat est fourni, sauf les noms des messages, que vous écrivez ; 00.10 et 00.11 sont des expériences à observer.
 
 ## 00.1 - Vérifier Node et Git
 
@@ -211,6 +211,8 @@ echo "Le monorepo est prêt : gateway, rides, pricing et contracts."
 📖 [Le mode monorepo de la CLI Nest](https://docs.nestjs.com/cli/monorepo).
 
 ## 00.5 - Le contrat partagé entre les services
+
+<!-- goal: configure -->
 
 Pour qu'un message arrive, l'appelant et l'appelé doivent s'accorder sur son **nom** et sur la **forme de ses données**. Plutôt que de recopier ces chaînes dans chaque service, Hopla les range dans la bibliothèque `@hopla/contracts`, que les trois services importent. Le bloc suivant écrit dans `libs/contracts/src/index.ts`, à la place de ce qu'y a mis la CLI, les ports et la forme des données ; les noms des messages, c'est vous qui les écrirez juste après.
 
