@@ -15,7 +15,7 @@ options:
   autoCompleteOnNext: unverifiable
 contract:
   goal: "Apprendre à créer une application micro-services NestJS avec les patterns d'architecture d'usage et les third parties nécessaires"
-  goal_verbs: [install, create, configure, run, connect, observe]
+  goal_verbs: [install, create, configure, implement, run, connect, observe]
   level: intermediate
   profile: [learner, professional]
   knows: ["TypeScript", "les frameworks web", "Node.js", "npm", "Docker"]
