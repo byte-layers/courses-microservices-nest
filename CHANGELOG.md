@@ -2,6 +2,15 @@
 
 Un tag = une version publiée sur byte-layers.com.
 
+## hopla-microservices/v5 — 2026-11-29
+
+- Étape 02 publiée : journal d'événements avec Kafka (KRaft, topic à trois partitions, groupes de consommateurs, relecture depuis le début).
+- Étape 01 : l'interface web de RabbitMQ en captures réelles, 7 captures en cinq galeries (connexion, accueil, files, une file et son consommateur, une rafale, l'exchange fanout, un abonné arrêté) ; le cours demande l'extension 0.13.0.
+- Étape 01 : « On va lancer RabbitMQ » et « les identifiants hopla / hopla » (retours de Boris), même tournure pour Kafka en 02.1.
+- Contrôle 01.1 corrigé : `rabbitmq-diagnostics` tourne en utilisateur `rabbitmq` ; lancé en root avant le démarrage du serveur, il créait un cookie Erlang illisible et RabbitMQ ne démarrait plus.
+- 01 : les messages publiés par Nest ne sont pas persistants (la file survit à un redémarrage, pas ses messages) ; relecture indépendante (grille v4) : 01 77/100, 02 84/100.
+- Chaque solution de code nomme son fichier ; `layers-check` : 3 erreurs restantes dans 01, de fausses alertes (solutions de mi-étape comparées à l'état de fin d'étape).
+
 ## hopla-microservices/v4 — 2026-11-29
 
 - Étape 00 réécrite de zéro sous contrat (validé par Boris le 2026-11-28) : le projet se crée avec la CLI Nest 12, `kit/app` est supprimé.

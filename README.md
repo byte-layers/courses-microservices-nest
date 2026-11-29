@@ -9,11 +9,11 @@ découverte par la plateforme, identité (Keycloak), une base par service, et en
 |---|---|
 | `hopla-microservices/.layers/` | le texte du lab, une page par étape |
 | `kit/solutions/NN/` | le projet entier à la fin de l'étape NN ; `kit/catch-up.sh NN` le copie |
-| `kit/tools/` | `replay-NN.py` rejoue le texte de l'étape NN comme un apprenant (Node 24, Docker) ; `replay-01-part-a/` = code de mi-étape 01 pour le rejeu |
+| `kit/tools/` | `replay-NN.py` rejoue le texte de l'étape NN comme un apprenant (Node 24, Docker) ; `replay-01-part-a/`, `replay-02-part-a/` = code de mi-étape pour le rejeu ; `captures-01.cjs` prend les captures de l'interface RabbitMQ pendant le rejeu de 01 (`HOPLA_CAPTURES=<dossier>`) |
 
 L'étape 00 crée le projet de zéro avec la CLI de Nest dans `~/byte-layers/microservices/hopla`. Le dépôt ne se clone (dans `~/byte-layers/microservices/course`) que pour rattraper une étape avec `kit/catch-up.sh`.
 
-État : étape 00 (TCP, projet créé de zéro avec la CLI Nest 12) et étape 01 (RabbitMQ) écrites et rejouées (Node 24.15+) ; étapes 02 à 08 à venir. Le plan est dans le lake de byte_layers
+État : étape 00 (TCP, projet créé de zéro avec la CLI Nest 12) étape 01 (RabbitMQ) et étape 02 (Kafka) écrites et rejouées (Node 24.15+) ; étapes 03 à 08 à venir. Le plan est dans le lake de byte_layers
 (`lake/silver/2026-11-26-software-architecture/05-plan-labs-nest.md`).
 
 Licence : CC BY-NC-SA 4.0.

@@ -57,6 +57,14 @@ def check(label, ok):
     global fails
     print('   ', 'OK ' if ok else 'ÉCHEC', label); fails += 0 if ok else 1
 
+CAPTURES = os.environ.get('HOPLA_CAPTURES')  # dossier : prend aussi les captures de l'interface web (kit/tools/captures-01.cjs)
+def capture(*names, wait=0):
+    if not CAPTURES: return
+    time.sleep(wait)  # l'interface agrège ses compteurs toutes les 5 secondes
+    for n in names:
+        c, out, _ = sh(f'node {ROOT}/kit/tools/captures-01.cjs {n} {CAPTURES}'); check(f'capture {n}', c == 0)
+        if c: print(out[-600:])
+
 def queues():
     return sh('docker compose exec -T rabbitmq rabbitmqctl -q list_queues name messages_ready consumers', cwd=HOPLA)[1]
 
@@ -83,7 +91,14 @@ try:
             if kind == 'verify':
                 if num == '01.6':
                     writes(SOL, *[f'apps/notifications/src/{f}' for f in ('main.ts', 'notifications.module.ts', 'notifications.controller.ts')], pause=0)
-                c, out, dt = sh(body); check(f'verify {num} : {out.splitlines()[-1] if out else ""}', c == 0)
+                c, out, dt = sh(body)
+                for _ in range(15):  # « attendez quelques secondes » : RabbitMQ met un moment à démarrer
+                    if c == 0 or 'attendez' not in out: break
+                    time.sleep(2); c, out, dt = sh(body)
+                if c: print(sh('docker compose ps -a; docker compose logs --tail 15 rabbitmq', cwd=HOPLA)[1][-1500:])
+                check(f'verify {num} : {out.splitlines()[-1] if out else ""}', c == 0)
+                if num == '01.1' and 'RabbitMQ' in out: capture('login', 'overview', 'queues-empty')
+                if num == '01.6': capture('exchange', wait=6)
                 continue
             execs += 1
             if label:
@@ -92,6 +107,7 @@ try:
                     writes(PART_A, 'libs/contracts/src/index.ts', 'apps/invoicing/src/main.ts', 'apps/invoicing/src/invoicing.controller.ts', pause=0)
                     writes(SOL, 'apps/invoicing/src/invoicing.service.ts', pause=0)
                 check(f'démarre « {key} »', start(key, body))
+                if key == INV and num == '01.2': capture('queue-commands', wait=6)
                 if key == NOTIF and num == '01.7':
                     time.sleep(3); check('aucun SMS pour la course terminée avant lui', 'SMS' not in logtext(NOTIF))
                 continue
@@ -110,6 +126,8 @@ try:
                 time.sleep(5)
                 n1, n2 = logtext(INV).count('prête'), logtext(INV2).count('prête')
                 check(f'les deux exemplaires se partagent (exemplaire 2 : {n2} factures)', n2 >= 1 and n1 >= 2)
+                if CAPTURES:  # une rafale plus longue, le temps que l'interface montre la file au travail
+                    sh('sh tools/complete-rides.sh 12', cwd=HOPLA); capture('work-queue', wait=6); time.sleep(12)
             if num == '01.5':
                 check('3 messages prêts, 0 consommateur', re.search(r'invoicing\.commands\s+3\s+0\s+0', out) is not None)
                 # « Relancez un exemplaire… dès que début s'affiche, arrêtez-le… relancez-le »
@@ -125,6 +143,7 @@ try:
             if num == '01.7' and execs == 4:
                 check('2 événements attendent notifications', re.search(r'notifications\.ride-events\s+2\s+0', out) is not None)
                 check('file d\'invoicing vide', re.search(r'invoicing\.ride-events\s+0\s+1', out) is not None)
+                capture('late-subscriber', wait=6)
                 start(NOTIF, cmds[NOTIF]); time.sleep(2); check('les deux SMS partent au redémarrage', logtext(NOTIF).count('SMS') == 2)
 finally:
     for k in list(procs): stop(k)

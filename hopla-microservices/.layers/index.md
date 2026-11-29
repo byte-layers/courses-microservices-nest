@@ -7,9 +7,9 @@ tags:
   - microservices
   - typescript
 difficulty: intermediate
-duration: 210  # étapes 00 et 01 pour l'instant
+duration: 300  # étapes 00 à 02 pour l'instant
 introTitle: "Le lab"
-requires: "0.8.0"
+requires: "0.13.0"
 options:
   allowManualProgress: false
   autoCompleteOnNext: unverifiable
@@ -37,7 +37,7 @@ Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code v
 |---|---|---|
 | 00 | Trois services qui se parlent en TCP : la gateway, les courses et la tarification | disponible |
 | 01 | Ne plus faire attendre le client : la facture d'une course passe par une file de messages, et plusieurs services sont prévenus (RabbitMQ) | disponible |
-| 02 | Garder l'historique des événements et le relire avec un journal (Kafka) | à venir |
+| 02 | Garder l'historique des événements et le relire avec un journal (Kafka) | disponible |
 | 03 | Une seule porte d'entrée : passerelle d'API, clés et quotas par client (Kong) | à venir |
 | 04 | Trouver un service sans adresse écrite en dur : un registre (Consul) | à venir |
 | 05 | Tout en conteneurs : la plateforme trouve les services à la place du registre | à venir |
@@ -50,7 +50,7 @@ Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code v
 **Ce qu'il faut** :
 
 - **Node.js 24** (24.15 ou plus récent ; la doc de Nest accepte aussi 22.22.3+ et 26+ pour ses générateurs ; testé avec 24.18) et **Git** ;
-- un terminal où ouvrir six onglets en même temps (un par service, plus un pour les commandes), et `curl` ;
+- un terminal où ouvrir jusqu'à huit onglets en même temps (un par service, plus un pour les commandes), et `curl` ;
 - **Docker** à partir de l'étape 01 ;
 - un éditeur de code, par exemple VS Code.
 

@@ -16,7 +16,7 @@ Vous partez de votre projet de fin d'étape 00. Pour repartir de l'état fourni 
 
 ## 01.1 - Lancer RabbitMQ
 
-RabbitMQ tourne dans un conteneur Docker. Ce contrôle vérifie que Docker répond :
+On va lancer RabbitMQ dans un conteneur Docker. Ce contrôle vérifie d'abord que Docker répond :
 
 ```verify
 docker info >/dev/null 2>&1 || { echo "Docker ne répond pas : lancez Docker Desktop (ou le service docker), puis réessayez."; exit 1; }
@@ -57,7 +57,7 @@ Ce que dit le fichier :
 | `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS` | le compte `hopla` ; le compte `guest` par défaut ne marche que depuis l'intérieur du conteneur |
 | `127.0.0.1:28720:5672` | le port AMQP, le protocole des messages, ouvert à votre machine seulement |
 | `127.0.0.1:28721:15672` | l'interface web |
-| `rabbitmq-data` | un volume : les files et leurs messages survivent à un redémarrage du conteneur |
+| `rabbitmq-data` | un volume : les files, durables, survivent à un redémarrage du conteneur ; leurs messages seulement s'ils sont publiés **persistants**, ce que le client de Nest ne fait pas par défaut (option `persistent: true`) |
 
 Le transport RabbitMQ de Nest s'appuie sur deux bibliothèques AMQP, à installer :
 
@@ -65,11 +65,21 @@ Le transport RabbitMQ de Nest s'appuie sur deux bibliothèques AMQP, à installe
 cd ~/byte-layers/microservices/hopla && npm install amqplib amqp-connection-manager
 ```
 
-Ouvrez l'interface web, [http://127.0.0.1:28721](http://127.0.0.1:28721), avec `hopla` / `hopla`. L'onglet **Queues and Streams** est vide : aucune file pour l'instant.
+Ouvrez l'interface web, [http://127.0.0.1:28721](http://127.0.0.1:28721), en utilisant les identifiants `hopla` / `hopla`. L'onglet **Queues and Streams** est vide : aucune file pour l'instant.
+
+```gallery
+- src: assets/01-rabbitmq-login.png
+  caption: L'écran de connexion de l'interface web
+- src: assets/01-rabbitmq-overview.png
+  caption: "L'accueil, la vue Overview : le résumé du serveur"
+- src: assets/01-rabbitmq-queues-empty.png
+  caption: "L'onglet Queues and Streams : aucune file pour l'instant"
+```
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
-docker compose exec -T rabbitmq rabbitmq-diagnostics -q ping >/dev/null 2>&1 || { echo "RabbitMQ ne répond pas encore : attendez quelques secondes, ou lisez docker compose logs rabbitmq."; exit 1; }
+# -u rabbitmq : lancé en root avant le serveur, l'outil créerait un cookie Erlang que RabbitMQ ne pourrait plus lire
+docker compose exec -T -u rabbitmq rabbitmq rabbitmq-diagnostics -q ping >/dev/null 2>&1 || { echo "RabbitMQ ne répond pas encore : attendez quelques secondes, ou lisez docker compose logs rabbitmq."; exit 1; }
 grep -q '"amqplib"' package.json || { echo "amqplib n'est pas installé."; exit 1; }
 echo "RabbitMQ tourne."
 ```
@@ -150,6 +160,8 @@ await app.listen();
 ```
 
 ````solution
+`apps/invoicing/src/main.ts` :
+
 ```ts
 const app = await NestFactory.createMicroservice<MicroserviceOptions>(InvoicingModule, {
   transport: Transport.RMQ,
@@ -198,6 +210,8 @@ Un message qui n'attend pas de réponse se reçoit avec `@EventPattern(nom)`, et
 ```
 
 ````solution
+`apps/invoicing/src/invoicing.controller.ts` :
+
 ```ts
 import { Controller } from '@nestjs/common';
 import { Ctx, EventPattern, Payload, type RmqContext } from '@nestjs/microservices';
@@ -225,7 +239,14 @@ label: "invoicing (laisser tourner)"
 cd ~/byte-layers/microservices/hopla && npx nest start invoicing --watch
 ```
 
-Dans l'interface web, la file `invoicing.commands` est apparue, avec un consommateur. La commande `rabbitmqctl`, dans le conteneur, donne la même information :
+Dans l'interface web, la file `invoicing.commands` est apparue dans **Queues and Streams**. Cliquez son nom : sa page montre, sous **Details**, un consommateur (*Consumers*).
+
+```gallery
+- src: assets/01-rabbitmq-queue-commands.png
+  caption: "La page de la file invoicing.commands : un consommateur, aucun message"
+```
+
+La commande `rabbitmqctl`, dans le conteneur, donne la même information :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && docker compose exec -T rabbitmq rabbitmqctl -q list_queues name messages_ready messages_unacknowledged consumers
@@ -398,6 +419,13 @@ Regardez les deux terminaux d'`invoicing` : chacun a reçu deux factures, et les
 
 Plusieurs consommateurs sur la même file se **partagent** les messages : chaque message va à **un seul** d'entre eux. On parle de **consommateurs concurrents** (*competing consumers*), et la file ainsi partagée s'appelle une **file de travail** (*work queue*). Avec `prefetchCount: 1`, un exemplaire occupé ne reçoit rien de plus : le travail va à celui qui est libre.
 
+La page de la file `invoicing.commands` le montre pendant une rafale plus longue (par exemple `sh tools/complete-rides.sh 8`) : deux consommateurs, des messages qui attendent (*Ready*), et **deux** messages en cours (*Unacked*), un par exemplaire.
+
+```gallery
+- src: assets/01-rabbitmq-work-queue.png
+  caption: "Pendant une rafale : 2 consommateurs, des messages prêts (Ready), 2 en cours (Unacked)"
+```
+
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
 docker compose exec -T rabbitmq rabbitmqctl -q list_queues name consumers 2>/dev/null | grep -Eq '^invoicing\.commands[[:space:]]+([2-9]|[1-9][0-9])' && { echo "Deux consommateurs se partagent invoicing.commands."; exit 0; }
@@ -431,7 +459,7 @@ RabbitMQ a vu la connexion se fermer sans acquittement : il a remis le message d
 
 > 💡 **Remarque.** Un message qui échoue à chaque fois reviendrait sans fin. En vrai, on le rejette (`nack`) après quelques essais, et RabbitMQ l'envoie dans une **file des messages morts** (*dead letter queue*), que l'équipe examine à part.
 
-Une fois les trois factures prêtes, **arrêtez l'exemplaire 2** (Ctrl+C) : il tourne sur l'ancien code compilé. Relancez ensuite `invoicing` avec son bloc de la section 01.2.
+Une fois les trois factures prêtes, **arrêtez l'exemplaire 2** (Ctrl+C) : lancé depuis le code compilé, il garderait l'ancien code quand la section suivante changera `invoicing`. Relancez ensuite `invoicing` avec son bloc de la section 01.2.
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
@@ -490,7 +518,7 @@ Le compilateur signale alors tout ce qui utilisait l'ancienne commande : les ter
 1. **`rides.module.ts`** : le client `'INVOICING_CLIENT'` devient `'EVENTS_CLIENT'` ; ses options ne donnent plus de file, mais l'exchange et son type.
 2. **`rides.service.ts`** : le client injecté devient `events` ; `complete` publie `EVENTS.rideCompleted` avec un `RideCompleted` (date de fin : `new Date().toISOString()`).
 3. **`invoicing`, `main.ts`** : ajoutez l'exchange et son type aux options ; la file reste `RABBITMQ.invoicingQueue`, qui vaut maintenant `invoicing.ride-events`. Nest crée l'exchange et y lie la file.
-4. **`invoicing`, contrôleur** : la méthode reçoit `EVENTS.rideCompleted` et un `RideCompleted`.
+4. **`invoicing`, contrôleur (`invoicing.controller.ts`)** : la méthode reçoit `EVENTS.rideCompleted` et un `RideCompleted`.
 
 ```hint
 Le client de `rides` : `options: { urls: [process.env.RABBITMQ_URL ?? RABBITMQ.url], exchange: RABBITMQ.rideEvents, exchangeType: 'fanout' }`, sans `queue`. Le nom injecté change dans `@Inject('EVENTS_CLIENT')`. Gardez `@EventPattern<string>(…)` avec son `<string>`.
@@ -545,7 +573,7 @@ options: {
 },
 ```
 
-`invoicing`, contrôleur :
+`invoicing`, `invoicing.controller.ts` :
 
 ```ts
 @EventPattern<string>(EVENTS.rideCompleted)
@@ -624,6 +652,13 @@ docker compose exec -T rabbitmq rabbitmqctl -q list_bindings source_name destina
 echo "Tout compile, et invoicing écoute l'exchange hopla.ride-events."
 ```
 
+Dans l'interface web, l'onglet **Exchanges** liste maintenant `hopla.ride-events`. Cliquez son nom, puis ouvrez la section **Bindings** : le type est `fanout`, et la file d'`invoicing` y est liée.
+
+```gallery
+- src: assets/01-rabbitmq-exchange.png
+  caption: "L'exchange hopla.ride-events, de type fanout, et sa liaison vers invoicing.ride-events"
+```
+
 📖 [Les exchanges et leurs types (tutoriel « Publish/Subscribe »)](https://www.rabbitmq.com/tutorials/tutorial-three-javascript).
 
 ## 01.7 - 🧪 Un abonné qui arrive tard
@@ -669,6 +704,13 @@ notifications.ride-events	2	0
 invoicing.ride-events	0	1
 ```
 
+L'onglet **Queues and Streams** montre la même chose : deux messages prêts dans la file de `notifications`, aucun dans celle d'`invoicing`.
+
+```gallery
+- src: assets/01-rabbitmq-late-subscriber.png
+  caption: "notifications arrêté : sa file garde les deux événements, celle d'invoicing est vide"
+```
+
 Relancez `notifications` avec son bloc : les deux SMS partent.
 
 Une file garde ce qui arrive **après sa création**, jusqu'à l'acquittement, puis le **supprime**. Elle ne permet ni de relire un événement déjà traité, ni de donner à un nouveau venu l'historique d'avant son arrivée. C'est ce que fait un **journal**, avec Kafka, à l'étape 02.
@@ -689,7 +731,7 @@ Enregistrez votre travail :
 cd ~/byte-layers/microservices/hopla && git add -A && git -c user.name=Lab -c user.email=lab@example.com commit -q -m "Étape 01 : files et événements avec RabbitMQ"
 ```
 
-RabbitMQ peut rester lancé : `docker compose stop` l'arrête, `docker compose up -d` le relance avec ses files, et `docker compose down -v` le supprime avec son volume. Les services peuvent s'arrêter avec Ctrl+C.
+RabbitMQ peut rester lancé : `docker compose stop` l'arrête, `docker compose up -d` le relance avec ses files (vides : les messages non persistants sont perdus), et `docker compose down -v` le supprime avec son volume. Les services peuvent s'arrêter avec Ctrl+C.
 
 ## Récap
 
@@ -700,4 +742,4 @@ RabbitMQ peut rester lancé : `docker compose stop` l'arrête, `docker compose u
 - Une **commande** va à une file ; un **événement** va à un **exchange**, qui le copie dans la file de chaque abonné.
 - Une file ne garde que ce qui arrive après sa création, et supprime chaque message acquitté : pas d'historique, pas de relecture.
 
-L'étape suivante, à venir, garde les mêmes événements dans un journal, avec Kafka : plusieurs lecteurs, chacun à son rythme, et un nouveau venu qui relit tout depuis le début.
+L'étape suivante garde les mêmes événements dans un journal, avec Kafka : plusieurs lecteurs, chacun à son rythme, et un nouveau venu qui relit tout depuis le début.
