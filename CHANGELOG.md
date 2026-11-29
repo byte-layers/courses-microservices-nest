@@ -2,6 +2,15 @@
 
 Un tag = une version publiée sur byte-layers.com.
 
+## hopla-microservices/v6 — 2026-11-29
+
+Les points non bloquants de la relecture de la v5 :
+
+- Plus de réponse visible avant le geste : 01.6 ne donne plus les valeurs de l'exchange (elles restent dans l'indice), 02.3 ne donne plus la forme du message ni sa clé, le tableau de 02.4 ne donne plus le nom du groupe.
+- `notifications` (01 et 02) et `analytics` (02) annoncent qu'ils sont moins guidés : ils reprennent ce qui a été fait pour `invoicing`.
+- Solution de 01.3 : elle montre aussi le geste 1, le contrat (`RIDES.complete`, statut `'completed'`).
+- Contrôle de 02.6 : il échoue si `analytics` n'a encore rien lu sur une partition qui contient des messages (un LAG « - » ne compte plus comme 0).
+
 ## hopla-microservices/v5 — 2026-11-29
 
 - Étape 02 publiée : journal d'événements avec Kafka (KRaft, topic à trois partitions, groupes de consommateurs, relecture depuis le début).

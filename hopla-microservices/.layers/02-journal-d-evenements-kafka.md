@@ -212,7 +212,7 @@ export const KAFKA = {
 ```
 ````
 
-3. **`rides.service.ts`** : avec Kafka, le premier argument d'`emit` est le **nom du topic**, et les données peuvent être un message complet, `{ key, value }`. Dans `complete`, rangez l'événement dans une constante `event`, puis publiez-le dans `KAFKA.rideEvents`, avec l'identifiant de la course pour clé.
+3. **`rides.service.ts`** : avec Kafka, le premier argument d'`emit` est le **nom du topic**, et les données peuvent être un message complet, avec une **clé** et une **valeur**. Dans `complete`, rangez l'événement dans une constante `event`, puis publiez-le dans `KAFKA.rideEvents`, avec une clé qui range tous les événements d'une même course dans la même partition.
 
 ```hint
 Le message : `{ key: ride.id, value: event }`. Importez `KAFKA` à la place d'`EVENTS`.
@@ -307,7 +307,7 @@ await app.listen();
 
 | Option | Rôle |
 |---|---|
-| `consumer.groupId` | le nom du groupe : `invoicing` |
+| `consumer.groupId` | le nom du **groupe de consommateurs** : un groupe par service, qui porte son nom |
 | `postfixId: ''` | sans elle, Nest ajoute `-server` aux noms : le groupe s'appellerait `invoicing-server` |
 | `app.enableShutdownHooks()` | à l'arrêt, Nest ferme proprement la connexion et le service **quitte son groupe** ; sinon, Kafka ne le retire qu'au bout de 30 secondes sans nouvelles |
 
@@ -379,7 +379,7 @@ export class InvoicingController {
 ```
 ````
 
-🚧 **À écrire** : même chose pour `notifications`, avec le groupe `notifications` : son `main.ts` comme celui d'`invoicing`, et, dans `notifications.controller.ts`, sa méthode `notify` sur `KAFKA.rideEvents`, sans acquittement.
+🚧 **À écrire** : même chose pour `notifications`, moins guidé puisque vous venez de le faire pour `invoicing`, avec le groupe `notifications` : son `main.ts` comme celui d'`invoicing`, et, dans `notifications.controller.ts`, sa méthode `notify` sur `KAFKA.rideEvents`, sans acquittement.
 
 ```hint
 Dans le contrôleur : `@EventPattern(KAFKA.rideEvents)`, sans `@Ctx()` ni `.ack(…)` ; retirez `Ctx` et `RmqContext` des imports, et importez `KAFKA` à la place d'`EVENTS`. Dans `main.ts`, `KAFKA` remplace `RABBITMQ`.
@@ -521,7 +521,7 @@ Créez l'application, et retirez ses exemples de tests et son service :
 cd ~/byte-layers/microservices/hopla && npx nest g app analytics && rm apps/analytics/src/*.spec.ts apps/analytics/src/analytics.service.ts && rm -r apps/analytics/test
 ```
 
-🚧 **À écrire**, dans `apps/analytics/src` :
+🚧 **À écrire**, dans `apps/analytics/src` ; seule l'option `fromBeginning` est nouvelle, le reste reprend `invoicing` :
 
 1. **`main.ts`** : celui d'`invoicing`, avec `AnalyticsModule`, `clientId` et `groupId` à `'analytics'`, et une option de plus : `subscribe: { fromBeginning: true }`. Elle ne joue qu'au **premier** démarrage du groupe, quand Kafka n'a encore aucune position pour lui ; ensuite, le groupe reprend où il en était.
 2. **`analytics.module.ts`** : retirez `AnalyticsService` du module et de ses imports.
@@ -624,6 +624,8 @@ C'est ce qui rend un journal précieux : après un bug dans un calcul, on corrig
 cd ~/byte-layers/microservices/hopla || exit 1
 D=$(docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9094 --describe --group analytics 2>/dev/null)
 echo "$D" | grep -q 'ride-events' || { echo "Le groupe analytics n'existe pas : analytics a-t-il démarré ?"; exit 1; }
+NOPOS=$(echo "$D" | awk '$2=="ride-events" && $4=="-" && $5!="0" {n++} END {print n+0}')
+[ "$NOPOS" -eq 0 ] || { echo "analytics n'a encore rien lu sur $NOPOS partition(s) : a-t-il démarré avec subscribe: { fromBeginning: true } ?"; exit 1; }
 LAG=$(echo "$D" | awk '$2=="ride-events" {s+=$6} END {print s+0}')
 [ "$LAG" -eq 0 ] || { echo "analytics a encore $LAG événement(s) à lire : tourne-t-il ?"; exit 1; }
 echo "analytics a lu tout le topic ride-events."

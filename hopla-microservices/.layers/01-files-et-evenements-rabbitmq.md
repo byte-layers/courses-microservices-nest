@@ -283,7 +283,7 @@ Jusqu'ici, `rides` appelait `pricing` avec `send`, qui attend une réponse. Pour
 
 🚧 **À écrire**, en cinq gestes :
 
-1. **Contrat** : ajoutez `complete: 'rides.complete'` à `RIDES`, et le statut `'completed'` à `Ride` : `status: 'requested' | 'completed'`.
+1. **Contrat** (`libs/contracts/src/index.ts`) : ajoutez `complete: 'rides.complete'` à `RIDES`, et le statut `'completed'` à `Ride` : `status: 'requested' | 'completed'`.
 2. **`rides.module.ts`** : déclarez un deuxième client, `'INVOICING_CLIENT'`, avec le transport RMQ, la même `urls` qu'`invoicing` et la file `RABBITMQ.invoicingQueue`.
 3. **`rides.service.ts`** : injectez ce client (`invoicing`), et écrivez `complete(id: string): Ride`, qui retrouve la course avec `findOne`, passe son statut à `'completed'`, appelle `this.invoicing.emit<void, GenerateInvoice>(INVOICING.generate, { … })` avec l'identifiant, le passager et le prix, puis renvoie la course.
 4. **`rides.controller.ts`** : une méthode `complete` qui répond à `RIDES.complete` avec un identifiant.
@@ -294,6 +294,19 @@ Le client se déclare comme celui de `pricing`, avec `options: { urls: [process.
 ```
 
 ````solution
+`libs/contracts/src/index.ts` :
+
+```ts
+export const RIDES = { request: 'rides.request', findOne: 'rides.find-one', complete: 'rides.complete' } as const;
+// …
+export interface Ride extends RideRequest {
+  id: string;
+  status: 'requested' | 'completed';
+  priceCents: number;
+  requestedAt: string;
+}
+```
+
 `rides.module.ts`, dans le tableau de `ClientsModule.register`, après le client de `pricing` (et `RABBITMQ` dans l'import du contrat) :
 
 ```ts
@@ -511,7 +524,7 @@ export interface RideCompleted {
 }
 ```
 
-Le compilateur signale alors tout ce qui utilisait l'ancienne commande : les terminaux de `rides` et d'`invoicing` affichent les erreurs, qui disparaissent au fil des gestes suivants. Avec Nest, publier dans un exchange fanout ou y lier sa file, ce sont deux options de plus : `exchange: RABBITMQ.rideEvents` et `exchangeType: 'fanout'`.
+Le compilateur signale alors tout ce qui utilisait l'ancienne commande : les terminaux de `rides` et d'`invoicing` affichent les erreurs, qui disparaissent au fil des gestes suivants. Avec Nest, publier dans un exchange fanout ou y lier sa file, ce sont deux options de plus du transport RMQ : le nom de l'exchange et son type.
 
 🚧 **À écrire** :
 
@@ -598,7 +611,7 @@ Créez l'application. Elle n'a pas besoin de service : le bloc retire aussi celu
 cd ~/byte-layers/microservices/hopla && npx nest g app notifications && rm apps/notifications/src/*.spec.ts apps/notifications/src/notifications.service.ts && rm -r apps/notifications/test
 ```
 
-🚧 **À écrire**, dans `apps/notifications/src` :
+🚧 **À écrire**, dans `apps/notifications/src` ; ce service reprend ce que vous avez fait pour `invoicing`, il est donc moins guidé :
 
 1. **`main.ts`** : comme celui d'`invoicing`, avec `NotificationsModule` et la file `RABBITMQ.notificationsQueue` ; sans `prefetchCount` : on le laisse par défaut, sans limite, car l'envoi d'un SMS est rapide.
 2. **`notifications.module.ts`** : retirez `NotificationsService` du module et de ses imports.
