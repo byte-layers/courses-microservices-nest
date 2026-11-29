@@ -1,0 +1,23 @@
+# Changelog
+
+Un tag = une version publiée sur byte-layers.com.
+
+## hopla-microservices/v4 — 2026-11-29
+
+- Étape 00 réécrite de zéro sous contrat (validé par Boris le 2026-11-28) : le projet se crée avec la CLI Nest 12, `kit/app` est supprimé.
+- 00.5 devient une section objectif : l'apprenant écrit les noms des messages du contrat, à partir de l'exemple `rides.request`.
+- Chaque « À écrire » a ses liens 📖 vers la partie de la doc officielle ; les `TODO` des notions nouvelles nomment le mot-clé à utiliser.
+- Rejeu vert de l'étape 00 (`kit/tools/replay-00.py`), relecture double (Opus + Fable) 87,7/100.
+- Étape 01 inchangée (écrite avant les contrats, 5 erreurs `layers-check` connues : solutions sans ligne de chemin). L'étape 02 (Kafka) n'est pas publiée : elle attend sa relecture.
+
+## hopla-microservices/v3 — 2026-11-27
+
+- Étape 00 : retour au projet de départ fourni (`kit/app`), sur le monorepo Nest.
+
+## hopla-microservices/v2 — 2026-11-27
+
+- 00.2 : le contrat mêle réglages, noms des messages et types (remarque sur le découpage).
+
+## hopla-microservices/v1 — 2026-11-27
+
+- Étapes 00 et 01 : trois services en TCP, puis files et événements avec RabbitMQ.
