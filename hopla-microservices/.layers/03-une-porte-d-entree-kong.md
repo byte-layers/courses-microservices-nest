@@ -5,13 +5,13 @@ description: "Placer une passerelle d'entrée, Kong, devant la gateway Nest : un
 
 Hopla ouvre son API à un premier **partenaire**, Acme, qui veut demander des courses depuis son propre programme. Aujourd'hui, la gateway répond à quiconque la joint : elle ne sait pas **qui appelle**, et rien n'empêche un programme mal écrit de l'appeler mille fois par minute.
 
-On pourrait écrire la vérification des clés et le comptage des appels dans la gateway Nest. Mais ce sont des **règles communes** à toutes les applications clientes, les mêmes partout, et des outils les font déjà : on place devant la gateway une **passerelle d'entrée** (*edge gateway*), ici **Kong**. La gateway Nest reste à sa place : c'est elle qui appelle `rides` et renvoie la réponse, le rôle d'un **BFF** (*Backend For Frontend*).
+On pourrait écrire la vérification des clés et le comptage des appels dans la gateway Nest. Mais ce sont des **règles communes** à toutes les applications clientes, les mêmes partout, et des outils les font déjà : on place devant la gateway une **passerelle d'entrée** (*edge gateway*), ici **Kong**, open source, réglé par un seul fichier et livré avec ses plugins de clés et de quotas. La gateway Nest reste à sa place : c'est elle qui appelle `rides` et compose la réponse, le rôle d'un **BFF** (*Backend For Frontend*), ici partagé par toutes les applications clientes.
 
 ```mermaid
 flowchart LR
   P[appli passager] -- "clé" --> K[Kong : clé, quota]
   A[programme d'Acme] -- "clé" --> K
-  K -- HTTP --> G[gateway Nest : le BFF]
+  K -- HTTP --> G[gateway Nest]
   G -- TCP --> R[rides]
   R -- TCP --> PR[pricing]
 ```
@@ -36,7 +36,7 @@ curl -s -o /dev/null http://127.0.0.1:28700/rides/x || { echo "La gateway ne ré
 echo "Docker et la gateway sont prêts."
 ```
 
-Kong lit sa configuration dans un fichier, `kong.yml` : c'est le **mode déclaratif**, sans base de données. Le premier fichier déclare un seul chemin, `/rides`, envoyé à la gateway. Créez-le dans `ops/kong/`, le dossier des configurations d'outils tiers :
+Kong lit sa configuration dans un fichier, `kong.yml` : c'est le **mode déclaratif**, sans base de données. Sa première version déclare un seul chemin, `/rides`, envoyé à la gateway. Créez-le dans `ops/kong/`, le dossier des configurations d'outils tiers :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && mkdir -p ops/kong && cat > ops/kong/kong.yml <<'EOF'
@@ -161,7 +161,7 @@ echo "Kong relaie /rides vers la gateway."
 
 ## 03.2 - 🧪 Exiger une clé de chaque application
 
-<!-- goal: configure, observe -->
+<!-- goal: configure, secure, observe -->
 
 Pour savoir qui appelle, Kong attend une **clé** dans chaque requête. Chaque application cliente est un **consumer** : un nom, et sa clé. Le plugin **`key-auth`**, posé sur le service `hopla-gateway`, refuse toute requête sans clé connue.
 
@@ -318,9 +318,7 @@ Cette fois, deux `201` puis quatre `429`. Remettez `minute: 5` et rechargez Kong
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
 grep -q 'rate-limiting' ops/kong/kong.yml || { echo "kong.yml n'a pas de plugin rate-limiting."; exit 1; }
-got=""
-for i in 1 2 3 4 5 6 7; do got="$got $(curl -s -o /dev/null -w '%{http_code}' -H 'apikey: partner-acme-key' http://127.0.0.1:28740/rides/x)"; done
-echo "$got" | grep -q 429 || { echo "Sept requêtes d'Acme d'affilée, aucune refusée ($got) : le quota d'Acme est-il chargé (kong reload) ?"; exit 1; }
+curl -s -i -H 'apikey: partner-acme-key' http://127.0.0.1:28740/rides/x | grep -qi '^ratelimit-limit: 5' || { echo "Le quota d'Acme n'est pas de 5 par minute : remettez minute: 5 dans kong.yml et lancez kong reload."; exit 1; }
 p=$(curl -s -o /dev/null -w '%{http_code}' -H 'apikey: passenger-app-key' http://127.0.0.1:28740/rides/x)
 [ "$p" = 404 ] || { echo "L'appli passager reçoit $p : son quota ne devrait pas être touché."; exit 1; }
 echo "Acme est limité, l'appli passager passe."
@@ -336,7 +334,7 @@ Kong Manager est l'interface web de Kong. Ouvrez [http://localhost:28742](http:/
 
 ```gallery
 - src: assets/03-kong-overview.png
-  caption: "L'accueil de Kong Manager : l'édition community et la version 3.9.5"
+  caption: "L'accueil de Kong Manager : la carte Gateway, c'est Kong (édition community, version 3.9.5)"
 - src: assets/03-kong-routes.png
   caption: "Routes : le chemin /rides, relié au service hopla-gateway"
 - src: assets/03-kong-consumers.png
@@ -374,12 +372,12 @@ echo "Kong Manager et l'Admin API montrent la configuration de kong.yml."
 
 <!-- goal: configure -->
 
-L'appli des chauffeurs doit passer par Kong, elle aussi, avec sa clé et un quota de 30 requêtes par minute. Ici, c'est à vous : il s'agit de **remplir des valeurs**, la forme est donnée.
+L'appli des chauffeurs, `driver-app`, doit passer par Kong, elle aussi, avec sa clé et un quota de 30 requêtes par minute. Ici, c'est à vous : il s'agit de **remplir des valeurs**, la forme est donnée.
 
 🚧 **À compléter** : à la fin de `ops/kong/kong.yml`, sous `consumers:`, ajoutez ce bloc en remplaçant chaque `____` (même indentation que les deux autres consumers) :
 
 ```yaml
-  - username: "____" # le nom de l'appli chauffeur, en anglais, sur le modèle de passenger-app (l'appli passager)
+  - username: "____" # le nom de l'appli chauffeur, donné juste au-dessus
     keyauth_credentials:
       - key: "____" # sa clé : le nom choisi juste au-dessus, suivi de -key (comme passenger-app-key)
     plugins:
@@ -437,7 +435,7 @@ Kong peut rester lancé avec Kafka : `docker compose stop` les arrête, `docker 
 
 ## Récap
 
-- Une **passerelle d'entrée** (*edge gateway*) applique les règles communes à toutes les applications clientes : qui appelle, combien de fois. Ici, **Kong**, devant la gateway Nest, qui reste le **BFF**.
+- Une **passerelle d'entrée** (*edge gateway*) applique les règles communes à toutes les applications clientes : qui appelle, combien de fois. Ici, **Kong**, devant la gateway Nest, qui compose la réponse (le rôle d'un **BFF**).
 - Kong relaie du HTTP : il passe par la gateway, le seul service HTTP de Hopla.
 - En **mode déclaratif**, toute la configuration est dans `kong.yml` : des **services** (où relayer), des **routes** (quels chemins), des **consumers** (les applications clientes) et des **plugins** (les règles). `kong reload` relit le fichier.
 - **`key-auth`** refuse une requête sans clé connue (`401`) ; **`rate-limiting`**, posé sur un consumer, lui donne son propre quota (`429` au-delà, avec `Retry-After`).

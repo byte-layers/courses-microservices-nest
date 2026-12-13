@@ -11,7 +11,7 @@ const SHOTS = {
   routes: { path: '/routes', text: 'rides' },
   consumers: { path: '/consumers', text: 'partner-acme' },
   plugins: { path: '/plugins', text: 'Key Authentication' },
-  'new-consumer': { path: '/consumers/create', text: 'New Consumer', create: 'driver-app' },
+  'new-consumer': { path: '/consumers/create', text: 'New Consumer', create: 'test-app' },
 };
 
 (async () => {
