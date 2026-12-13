@@ -7,7 +7,7 @@ tags:
   - microservices
   - typescript
 difficulty: intermediate
-duration: 300  # étapes 00 à 02 pour l'instant
+duration: 360  # étapes 00 à 03 pour l'instant
 introTitle: "Le lab"
 requires: "0.13.0"
 options:
@@ -43,7 +43,7 @@ Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code v
 | 00 | Trois services qui se parlent en TCP : la gateway, les courses et la tarification | disponible |
 | 01 | Ne plus faire attendre le client : la facture d'une course passe par une file de messages, et plusieurs services sont prévenus (RabbitMQ) | disponible |
 | 02 | Garder l'historique des événements et le relire avec un journal (Kafka) | disponible |
-| 03 | Une seule porte d'entrée : passerelle d'API, clés et quotas par client (Kong) | à venir |
+| 03 | Une seule porte d'entrée : passerelle d'entrée, clés et quotas par application cliente (Kong) | disponible |
 | 04 | Trouver un service sans adresse écrite en dur : un registre (Consul) | à venir |
 | 05 | Tout en conteneurs : la plateforme trouve les services à la place du registre | à venir |
 | 06 | Savoir qui appelle : jetons et vérification à la porte (Keycloak) | à venir |
