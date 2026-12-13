@@ -15,16 +15,21 @@ options:
   autoCompleteOnNext: unverifiable
 contract:
   goal: "Apprendre à créer une application micro-services NestJS avec les patterns d'architecture d'usage et les third parties nécessaires"
-  goal_verbs: [install, create, configure, implement, run, connect, observe]
+  goal_verbs: [install, create, configure, implement, run, connect, observe, secure]
   level: intermediate
   profile: [learner, professional]
   knows: ["TypeScript", "les frameworks web", "Node.js", "npm", "Docker"]
   subject: ["micro-services", "patterns d'architecture micro-services", "NestJS : CLI, monorepo et transports", "third parties : RabbitMQ, Kafka, Kong, Consul, Keycloak…"]
   scaffold: from-scratch
   scaffold_reason: "Savoir créer le projet Nest et comprendre la structure du monorepo et son rôle fait partie de l'objectif. Les configurations propres aux third parties (Kafka, Keycloak…) sont fournies toutes prêtes et vulgarisées rapidement, tant que ça reste digeste : ce n'est pas le cœur du lab, mais c'est nécessaire. Quand c'est possible, un élément de référence à observer, puis l'apprenant fait le sien, avec des renvois à la doc officielle."
+  exercise: write
+  exercise_reason: "Le code des services s'écrit (00 à 02). Les étapes 03 et 04 sont données (`given`) : la configuration de Kong et le code d'inscription dans Consul sont fournis, l'apprenant lance, expérimente (🧪) et complète un détail ; chaque étape annonce son degré."
+  source: "lake/bronze/github/2026-11-26-maalsi25-microservices-demo-nest"
+  source_use: inspire
+  source_reason: "Le dépôt de démonstration de Boris donne le sujet et les outils ; sa forme (un dépôt fini à lire) ne convient pas à un lab qui se construit étape par étape. L'étape 08 (Swarm), facultative, est hors du périmètre de l'objectif."
   delivery: platform
   validated_by: boris
-  validated_on: 2026-11-28
+  validated_on: 2026-12-13
 ---
 
 **Hopla** est une application de VTC : un passager demande une course, l'application calcule son prix, trouve un chauffeur, suit le trajet et encaisse le paiement. Dans ce lab, vous la construisez sous forme de **micro-services** NestJS, de petits programmes indépendants qui se parlent par le réseau, et vous ajoutez à chaque étape une brique qu'on retrouve dans les architectures de ce type.
