@@ -7,7 +7,7 @@ tags:
   - microservices
   - typescript
 difficulty: intermediate
-duration: 480  # étapes 00 à 05 pour l'instant
+duration: 540  # étapes 00 à 06 pour l'instant
 introTitle: "Le lab"
 requires: "0.13.0"
 options:
@@ -46,7 +46,7 @@ Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code v
 | 03 | Une seule porte d'entrée : passerelle d'entrée, clés et quotas par application cliente (Kong) | disponible |
 | 04 | Trouver un service sans adresse écrite en dur : un registre (Consul) | disponible |
 | 05 | Tout en conteneurs : Compose trouve les services par leur nom | disponible |
-| 06 | Savoir qui appelle : jetons et vérification à la porte (Keycloak) | à venir |
+| 06 | Savoir qui appelle : jetons et vérification à la porte (Keycloak) | disponible |
 | 07 | Une base par service, choisie selon son besoin (PostgreSQL, MongoDB) | à venir |
 | 08 | Facultatif : déployer sur un orchestrateur (Docker Swarm) | à venir |
 
