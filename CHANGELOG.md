@@ -2,6 +2,13 @@
 
 Un tag = une version publiée sur byte-layers.com.
 
+## hopla-microservices/v8 — 2026-12-14
+
+- Étape 04 publiée : découverte de services avec Consul 2.1.1 (mode dev, port 28750). Étape donnée (`given`) : bibliothèque `@hopla/registry` (inscription, health check TTL de 10 s, recherche `?passing`), deux exemplaires de `pricing`, `rides` qui choisit à tour de rôle ; 🧪 arrêt propre (désinscription immédiate) et arrêt brutal (`kill -9` : 503 une fois sur deux pendant le TTL, puis critique) ; `rides` à inscrire (`fill-in`).
+- Contrat (Boris, 2026-12-14) : 05 écrite ; 03, 04, 06, 07 données.
+- `kit/solutions/04`, `kit/tools/replay-04.py` (rejeu entier vert, Docker Desktop macOS, Node 24.18), `kit/tools/captures-04.cjs` (3 captures de Consul prises pendant le rejeu). Linux et Windows non testés (sous Windows, l'arrêt brutal passe par la fermeture du terminal, non rejoué).
+- Test théâtre (6 sections, second passage) et relecture notée (grille v9) : 84,2/100, corrections appliquées.
+
 ## hopla-microservices/v7 — 2026-12-14
 
 - Étape 03 publiée : une passerelle d'entrée, Kong 3.9.5 en mode déclaratif (sans base), devant la gateway Nest. Étape donnée (`given`) : clé par application (`key-auth`, 401), quota par consumer (`rate-limiting`, 429, 🧪 quota 5 → 2), Kong Manager en lecture (🧪 création refusée sans base), puis l'appli chauffeur à compléter (`fill-in`).

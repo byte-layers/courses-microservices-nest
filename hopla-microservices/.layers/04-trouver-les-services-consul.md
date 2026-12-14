@@ -1,5 +1,5 @@
 ---
-title: "04 - Se trouver sans adresse écrite en dur : la découverte de services avec Consul"
+title: "04 - Trouver un service sans adresse écrite en dur : la découverte avec Consul"
 description: "Inscrire chaque exemplaire de pricing dans un registre, Consul, avec un signal de vie ; faire trouver pricing à rides par ce registre, répartir les appels entre deux exemplaires, et voir ce qui se passe quand l'un d'eux s'arrête."
 ---
 
@@ -184,7 +184,7 @@ EOF
 | la fonction renvoyée par `register` | arrête le signal et désinscrit l'exemplaire | `PUT /v1/agent/service/deregister/<id>` |
 | `resolve(name)` | renvoie les exemplaires d'un service dont le health check passe | `GET /v1/health/service/<nom>?passing` |
 
-`DeregisterCriticalServiceAfter: '1m'` demande à Consul d'effacer un exemplaire resté critique plus d'une minute. Pourquoi un signal de vie, et pas Consul qui appelle le service pour vérifier ? Consul tourne dans un conteneur, et vos services sur votre machine, sur `127.0.0.1` : Consul ne peut pas les joindre. Le service, lui, peut joindre Consul.
+`DeregisterCriticalServiceAfter: '1m'` demande à Consul d'effacer un exemplaire resté critique plus d'une minute. Pourquoi un signal de vie, et pas Consul qui appelle le service pour vérifier ? Consul vérifierait l'adresse que le service inscrit, `127.0.0.1` ; or, dans le conteneur de Consul, `127.0.0.1` désigne le conteneur lui-même. Le service, lui, joint Consul sans peine.
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
@@ -424,7 +424,7 @@ EOF
 |---|---|
 | `resolve('pricing')` | à chaque demande de prix, la liste des exemplaires en bonne santé |
 | `this.next++ % instances.length` | le **tourniquet** (*round robin*) : le premier exemplaire de la liste, puis le suivant, puis de nouveau le premier… |
-| `ClientProxyFactory.create(…)` | le client TCP de Nest pour un exemplaire ; jusqu'ici, `rides.module.ts` enregistrait ce client, `PRICING_CLIENT`, pour une adresse fixe ; ici on le crée pour l'adresse que Consul donne |
+| `ClientProxyFactory.create(…)` | le client TCP de Nest, créé pour l'adresse que Consul donne |
 | `clients`, une `Map` | un client par exemplaire, gardé et réutilisé : il garde sa connexion ouverte |
 | `onApplicationShutdown` | fermer ces connexions quand `rides` s'arrête |
 | `rides.module.ts` | `PRICING_CLIENT`, le client à adresse fixe enregistré jusqu'ici, disparaît ; `PricingClient` est déclaré comme fournisseur |
@@ -481,22 +481,24 @@ kill -9 $(lsof -ti tcp:28713 -sTCP:LISTEN)
 > | `$(…)` | remplacer par ce numéro |
 > | `kill -9` | arrêter ce processus de force : il ne peut rien faire avant de s'arrêter |
 
+Sous Windows, dans Git Bash, `lsof` n'existe pas : fermez plutôt la **fenêtre** du terminal de ce second `pricing`. Le processus est arrêté sans recevoir Ctrl+C, donc sans se désinscrire, comme avec `kill -9`.
+
 Tout de suite après, demandez une course par seconde pendant quinze secondes :
 
 ```exec
 for i in $(seq 1 15); do curl -s -o /dev/null -w '%{http_code} ' -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}'; sleep 1; done; echo
 ```
 
-Dans le terminal de ce second `pricing`, la CLI de Nest signale que l'application s'est arrêtée, mais elle surveille toujours vos fichiers et la relancerait au prochain changement : faites-y Ctrl+C.
-
-Les premières secondes, une demande sur deux répond `503` : Consul donne encore l'exemplaire tué, qui n'envoie plus de signal de vie mais dont le TTL de 10 secondes n'a pas expiré, et `rides` l'appelle (`pricing est injoignable (ECONNREFUSED)`). Puis il n'y a plus que des `201` : sans signal depuis 10 secondes, l'exemplaire est passé **critique**, et Consul ne le donne plus à `rides`.
+Les premières secondes, une demande sur deux répond `503` : Consul donne encore l'exemplaire tué, qui n'envoie plus de signal de vie mais dont le TTL de 10 secondes n'a pas expiré, et `rides` l'appelle en vain : plus rien n'écoute sur le port 28713. Puis il n'y a plus que des `201` : sans signal depuis 10 secondes, l'exemplaire est passé **critique**, et Consul ne le donne plus à `rides`.
 
 ```gallery
 - src: assets/04-consul-critical.png
-  caption: "Le service pricing passe en Critical ; la ligne de pricing-28713 affiche All checks failing : son TTL a expiré"
+  caption: "pricing passe en Critical : l'interface range le TTL de pricing-28713 dans la colonne Node health, qui affiche All checks failing"
 ```
 
 Environ une minute plus tard, Consul l'efface tout à fait (`DeregisterCriticalServiceAfter`).
+
+Si vous avez utilisé `kill -9`, la CLI de Nest signale dans le terminal de ce second `pricing` que l'application s'est arrêtée, mais elle surveille toujours vos fichiers et la relancerait au prochain changement : faites-y Ctrl+C.
 
 > ⚖️ **Le délai de la découverte.** Pendant le TTL, le registre a un temps de retard sur la réalité. Un TTL plus court réduit cette fenêtre, au prix de signaux de vie plus fréquents. Dans un vrai système, le client ne compte pas que sur le registre : il **réessaie** sur un autre exemplaire quand un appel échoue. Ici aussi, `rides` interroge Consul à chaque appel, une requête de plus à chaque fois ; un client réel garde la liste en mémoire et la rafraîchit, par exemple avec les *blocking queries* de Consul, qui répondent dès que la liste change.
 
@@ -534,7 +536,7 @@ const app = await NestFactory.createMicroservice<MicroserviceOptions>(RidesModul
 });
 await app.listen();
 
-const deregister = await register('____', ____, ____);
+const deregister = await register('____', ____, ____); // le nom du service, puis l'hôte et le port lus plus haut
 // Ctrl+C : se désinscrire de Consul avant de s'arrêter. Le signal d'arrêt arrive deux fois (du terminal, puis relayé
 // par la CLI Nest) : on ne s'arrête qu'une fois.
 let stopping = false;
@@ -549,7 +551,7 @@ process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
 ```
 
-Le premier `____` est le nom sous lequel `rides` s'inscrit, les deux autres disent où le joindre. Une fois le fichier enregistré, arrêtez `rides` (Ctrl+C) et relancez-le : un service `rides` apparaît dans l'interface de Consul.
+Une fois le fichier enregistré, arrêtez `rides` (Ctrl+C) et relancez-le : un service `rides` apparaît dans l'interface de Consul.
 
 ```hint
 Comparez avec `apps/pricing/src/main.ts` : `register('pricing', host, port)`. Ici, `host` et `port` sont déjà lus juste au-dessus, depuis `RIDES_HOST` et `RIDES_PORT`.
