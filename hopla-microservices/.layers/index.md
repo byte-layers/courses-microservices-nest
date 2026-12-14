@@ -7,7 +7,7 @@ tags:
   - microservices
   - typescript
 difficulty: intermediate
-duration: 540  # étapes 00 à 06 pour l'instant
+duration: 600  # étapes 00 à 07 pour l'instant
 introTitle: "Le lab"
 requires: "0.13.0"
 options:
@@ -18,7 +18,7 @@ contract:
   goal_verbs: [install, create, configure, implement, run, connect, observe, secure]
   level: intermediate
   profile: [learner, professional]
-  knows: ["TypeScript", "les frameworks web", "Node.js", "npm", "Docker"]
+  knows: ["TypeScript", "les frameworks web", "Node.js", "npm", "Docker", "les bases de SQL"]
   subject: ["micro-services", "patterns d'architecture micro-services", "NestJS : CLI, monorepo et transports", "third parties : RabbitMQ, Kafka, Kong, Consul, Keycloak…"]
   scaffold: from-scratch
   scaffold_reason: "Savoir créer le projet Nest et comprendre la structure du monorepo et son rôle fait partie de l'objectif. Les configurations propres aux third parties (Kafka, Keycloak…) sont fournies toutes prêtes et vulgarisées rapidement, tant que ça reste digeste : ce n'est pas le cœur du lab, mais c'est nécessaire. Quand c'est possible, un élément de référence à observer, puis l'apprenant fait le sien, avec des renvois à la doc officielle."
@@ -47,7 +47,7 @@ Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code v
 | 04 | Trouver un service sans adresse écrite en dur : un registre (Consul) | disponible |
 | 05 | Tout en conteneurs : Compose trouve les services par leur nom | disponible |
 | 06 | Savoir qui appelle : des jetons Keycloak, vérifiés par Kong et la gateway | disponible |
-| 07 | Une base par service, choisie selon son besoin (PostgreSQL, MongoDB) | à venir |
+| 07 | Une base par service : PostgreSQL pour les courses et les factures, MongoDB pour les statistiques | disponible |
 | 08 | Facultatif : déployer sur un orchestrateur (Docker Swarm) | à venir |
 
 **Prérequis** : TypeScript, Node.js et npm, Docker, et l'habitude d'au moins un framework web (Express, Angular, Spring…). NestJS n'est pas un prérequis : sa CLI, la structure d'un projet et ses décorateurs sont expliqués à leur première apparition. Les micro-services, leurs patterns et les outils tiers qui vont avec sont le sujet du lab.
