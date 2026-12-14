@@ -27,7 +27,7 @@ Vous partez de votre projet de fin d'étape 04. Pour repartir de l'état fourni 
 
 <!-- goal: configure -->
 
-Cette section est un support : elle prépare le projet, sans geste propre à l'étape. Les services vont tourner dans des conteneurs, Compose les lancera : arrêtez ceux qui tournent sur votre machine (Ctrl+C dans chaque terminal de `pricing`, `rides` et `gateway`), puis les conteneurs de l'étape 04 :
+Cette section prépare le projet. Les services vont tourner dans des conteneurs, Compose les lancera : arrêtez ceux qui tournent sur votre machine (Ctrl+C dans chaque terminal de `pricing`, `rides` et `gateway`), puis les conteneurs de l'étape 04 :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && docker compose down
@@ -303,7 +303,7 @@ echo "L'image de pricing est construite."
 
 📖 [Les constructions en plusieurs étapes](https://docs.docker.com/build/building/multi-stage/), [l'image Docker de Node.js](https://hub.docker.com/_/node).
 
-## 05.3 - À écrire : un Dockerfile pour tous les services
+## 05.3 - À écrire : construire tous les services avec un seul Dockerfile
 
 <!-- goal: create -->
 
@@ -359,7 +359,7 @@ echo "Un seul Dockerfile construit chaque service."
 
 <!-- goal: configure, connect, run -->
 
-Il reste à lancer les six services ensemble, dans un même réseau. Compose construit chaque image avec le `Dockerfile` et l'argument `APP`, et démarre les conteneurs **dans l'ordre** : un service ne démarre que lorsque ceux dont il dépend sont prêts.
+Les six services doivent maintenant tourner ensemble, dans un même réseau. Compose construit chaque image avec le `Dockerfile` et l'argument `APP`, et démarre les conteneurs **dans l'ordre** : un service ne démarre que lorsque ceux dont il dépend sont prêts.
 
 Le bloc suivant réécrit `compose.yaml` : Kafka, la création du topic, Kong et les trois services qui lisent Kafka sont écrits ; `pricing`, `rides` et `gateway` sont à écrire.
 
@@ -559,7 +559,7 @@ Demandez une course **par Kong**, puis terminez-la avec son `id` :
 id=$(curl -s -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}' | sed 's/.*"id":"\([^"]*\)".*/\1/'); echo "course $id"; curl -s -X POST http://127.0.0.1:28740/rides/$id/complete -H 'apikey: passenger-app-key'; echo; sleep 2; cd ~/byte-layers/microservices/hopla && docker compose logs invoicing --tail 2
 ```
 
-La course est créée puis terminée, et le journal d'`invoicing` affiche sa facture : la chaîne Kong → gateway → rides → pricing, puis rides → Kafka → invoicing, tourne entièrement dans des conteneurs. La gateway, elle, n'est plus joignable directement : `curl http://127.0.0.1:28700/rides/x` échoue, seul Kong est ouvert.
+La course est créée puis terminée, et le journal d'`invoicing` affiche sa facture : la chaîne qui va de Kong à `pricing` en passant par la gateway et `rides`, puis de `rides` à `invoicing` par Kafka, tourne entièrement dans des conteneurs. La gateway, elle, n'est plus joignable directement : `curl http://127.0.0.1:28700/rides/x` échoue, seul Kong est ouvert.
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
@@ -573,7 +573,7 @@ echo "Toute l'application tourne dans Compose, derrière Kong."
 
 📖 [Les healthchecks dans Compose](https://docs.docker.com/reference/compose-file/services/#healthcheck), [`depends_on`](https://docs.docker.com/reference/compose-file/services/#depends_on), [le réseau de Compose](https://docs.docker.com/compose/how-tos/networking/).
 
-## 05.5 - 🧪 Trois exemplaires de pricing
+## 05.5 - 🧪 Lancer trois exemplaires de pricing
 
 <!-- goal: observe -->
 
