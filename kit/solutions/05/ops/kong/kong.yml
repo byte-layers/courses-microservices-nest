@@ -1,0 +1,41 @@
+_format_version: "3.0"
+
+services:
+  - name: hopla-gateway
+    url: http://gateway:28700
+    routes:
+      - name: rides
+        paths:
+          - /rides
+        strip_path: false
+    plugins:
+      - name: key-auth
+        config:
+          key_names:
+            - apikey
+
+consumers:
+  - username: passenger-app
+    keyauth_credentials:
+      - key: passenger-app-key
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 60
+          policy: local
+  - username: partner-acme
+    keyauth_credentials:
+      - key: partner-acme-key
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 5
+          policy: local
+  - username: driver-app
+    keyauth_credentials:
+      - key: driver-app-key
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 30
+          policy: local

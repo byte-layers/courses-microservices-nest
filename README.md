@@ -13,7 +13,7 @@ découverte par la plateforme, identité (Keycloak), une base par service, et en
 
 L'étape 00 crée le projet de zéro avec la CLI de Nest dans `~/byte-layers/microservices/hopla`. Le dépôt ne se clone (dans `~/byte-layers/microservices/course`) que pour rattraper une étape avec `kit/catch-up.sh`.
 
-État : étape 00 (TCP, projet créé de zéro avec la CLI Nest 12) étape 01 (RabbitMQ), étape 02 (Kafka) étape 03 (Kong) et étape 04 (Consul) écrites et rejouées (Node 24.15+) ; étapes 05 à 08 à venir. Le plan est dans le lake de byte_layers
+État : étape 00 (TCP, projet créé de zéro avec la CLI Nest 12) étape 01 (RabbitMQ), étape 02 (Kafka) étape 03 (Kong), étape 04 (Consul) et étape 05 (conteneurs) écrites et rejouées (Node 24.15+) ; étapes 06 à 08 à venir. Le plan est dans le lake de byte_layers
 (`lake/silver/2026-11-26-software-architecture/05-plan-labs-nest.md`).
 
 Licence : CC BY-NC-SA 4.0.

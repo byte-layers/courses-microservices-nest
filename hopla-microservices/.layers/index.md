@@ -7,7 +7,7 @@ tags:
   - microservices
   - typescript
 difficulty: intermediate
-duration: 420  # étapes 00 à 04 pour l'instant
+duration: 480  # étapes 00 à 05 pour l'instant
 introTitle: "Le lab"
 requires: "0.13.0"
 options:
@@ -23,7 +23,7 @@ contract:
   scaffold: from-scratch
   scaffold_reason: "Savoir créer le projet Nest et comprendre la structure du monorepo et son rôle fait partie de l'objectif. Les configurations propres aux third parties (Kafka, Keycloak…) sont fournies toutes prêtes et vulgarisées rapidement, tant que ça reste digeste : ce n'est pas le cœur du lab, mais c'est nécessaire. Quand c'est possible, un élément de référence à observer, puis l'apprenant fait le sien, avec des renvois à la doc officielle."
   exercise: write
-  exercise_reason: "Le code des services s'écrit (00 à 02), comme les Dockerfiles et le Compose de l'étape 05 (un Dockerfile de référence, puis les siens, avec indices). Les étapes 03, 04, 06 et 07 sont données (`given`) : la configuration de Kong, le code d'inscription dans Consul, l'identité avec Keycloak et l'accès aux bases sont fournis ; l'apprenant lance, expérimente (🧪) et complète un détail. L'étape 08 (Swarm), facultative, fait écrire le fichier de déploiement. Chaque étape annonce son degré."
+  exercise_reason: "Le code des services s'écrit (00 à 02), comme le Dockerfile et le Compose de l'étape 05 (un Dockerfile de référence, puis un seul Dockerfile pour tous les services, avec indices). Les étapes 03, 04, 06 et 07 sont données (`given`) : la configuration de Kong, le code d'inscription dans Consul, l'identité avec Keycloak et l'accès aux bases sont fournis ; l'apprenant lance, expérimente (🧪) et complète un détail. L'étape 08 (Swarm), facultative, fait écrire le fichier de déploiement. Chaque étape annonce son degré."
   source: "lake/bronze/github/2026-11-26-maalsi25-microservices-demo-nest"
   source_use: inspire
   source_reason: "Le dépôt de démonstration de Boris donne le sujet et les outils ; sa forme (un dépôt fini à lire) ne convient pas à un lab qui se construit étape par étape. L'étape 08 (Swarm), facultative, est hors du périmètre de l'objectif."
@@ -45,7 +45,7 @@ Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code v
 | 02 | Garder l'historique des événements et le relire avec un journal (Kafka) | disponible |
 | 03 | Une seule porte d'entrée : passerelle d'entrée, clés et quotas par application cliente (Kong) | disponible |
 | 04 | Trouver un service sans adresse écrite en dur : un registre (Consul) | disponible |
-| 05 | Tout en conteneurs : la plateforme trouve les services à la place du registre | à venir |
+| 05 | Tout en conteneurs : Compose trouve les services par leur nom | disponible |
 | 06 | Savoir qui appelle : jetons et vérification à la porte (Keycloak) | à venir |
 | 07 | Une base par service, choisie selon son besoin (PostgreSQL, MongoDB) | à venir |
 | 08 | Facultatif : déployer sur un orchestrateur (Docker Swarm) | à venir |

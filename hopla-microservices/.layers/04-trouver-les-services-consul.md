@@ -616,4 +616,4 @@ Consul est en mode développement : à chaque redémarrage (`docker compose up -
 - Un arrêt propre **désinscrit** l'exemplaire aussitôt ; un arrêt brutal laisse une fenêtre, la durée du TTL, pendant laquelle des appels échouent.
 - Le code commun à plusieurs services va dans une **bibliothèque** du monorepo : `@hopla/registry`.
 
-L'étape suivante, à venir, met tous les services dans des conteneurs : la plateforme les trouve par leur nom, et Consul n'a plus de raison d'être.
+L'étape suivante met tous les services dans des conteneurs : la plateforme les trouve par leur nom, et Consul n'a plus de raison d'être.
