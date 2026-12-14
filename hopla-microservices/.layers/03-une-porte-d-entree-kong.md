@@ -441,4 +441,4 @@ Kong peut rester lancé avec Kafka : `docker compose stop` les arrête, `docker 
 - **`key-auth`** refuse une requête sans clé connue (`401`) ; **`rate-limiting`**, posé sur un consumer, lui donne son propre quota (`429` au-delà, avec `Retry-After`).
 - Kong Manager et l'Admin API montrent la configuration ; sans base de données, ils ne la modifient pas.
 
-L'étape suivante, à venir, fait trouver `pricing` à `rides` sans adresse écrite en dur, grâce à un registre : Consul.
+L'étape suivante fait trouver `pricing` à `rides` sans adresse écrite en dur, grâce à un registre : Consul.
