@@ -1,0 +1,93 @@
+{
+  "realm": "hopla",
+  "enabled": true,
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "passenger",
+        "description": "passager : demande des courses"
+      },
+      {
+        "name": "driver",
+        "description": "chauffeur : termine des courses"
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@hopla.test",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Passagère",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "alice",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "passenger"
+      ]
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@hopla.test",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Chauffeur",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "bob",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "driver"
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "hopla-app",
+      "enabled": true,
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": false
+    }
+  ],
+  "components": {
+    "org.keycloak.keys.KeyProvider": [
+      {
+        "name": "hopla-rsa",
+        "providerId": "rsa",
+        "subComponents": {},
+        "config": {
+          "priority": [
+            "200"
+          ],
+          "enabled": [
+            "true"
+          ],
+          "active": [
+            "true"
+          ],
+          "algorithm": [
+            "RS256"
+          ],
+          "privateKey": [
+            "MIIEvwIBADANBgkqhkiG9w0BAQEFAASCBKkwggSlAgEAAoIBAQC8ngy/vmrWQoNegSvhs4aDCdfsTU7Mmgv9uGWbN8+U8D1jhbK0B2afB59e1QX9SyQZ+qhAk+PZ+kGwMQ86Zra4v0Hp0WJIl1XrciymbQxXi1xfuHS9YZOu2sik7GGHf5ZY8jPbHDyJAZ7igTcR4yAqOt+GNNh13OjvCuXglHoumkH5k4YY7V97pQp0peIsSEdICkTC9fObt+8RcrreFn+gOK9WycPRYk/wDyHLyB8Xh6/06xNCLZaEHDcMDaJZuUH9QH9ch+yiNU4o24Y/P3pf8nUOBiwQ7BCf1+I7kbYhiuQHsNUqgF4gUa0KgnU8bpmWHgJz71Y16YsQwPQ/AtEHAgMBAAECggEAIvgwh+ovV5sMTRyovJcytJ/CExMALYnP+FHUMLNnvobN8uIqUBthKNHad9QJ4LyqLFDfGd3xbAvsWtS1rI+3h8gZ2dZSoP/B072ezppAJAj37t09c5EgNtZkRcN3j44Vm1cISzLQfFw7D2aChcP0xi+VGoY4rZ1v6EW+eeU9Q99OP3MnSbElUaUYDDXvZ0yADbx2A+IDCU+HjMxjI5a4P4IMnzNyK0N4yEl8KyxuO2yk44XB5iBoVTq7VzxJc8h0dMY4DSRrnQlJeWxi5zPSvHukSuYVGtNACkR2SyQdltAN5flEE1HSXqCAhQ8VCQWOL7Tevd360llGT5VUsYgyCQKBgQD/QXlSD+jsq9G9Njr4+9zzywH8pNjJxwDgP2234o+YF4KowEy2dmt0k/s2uAglCzPMvGW9jdawdFfTTjO0AFCbN3lZIcNV5eJ30oKA7WN7n4rtxBL3nR6z3eYdbdMq5HqgbSlBMoiztSNU/wNlfpdTA3BSs5NQqZH9BqkC5dqTWQKBgQC9KtYPkWDAf3rxxsby5aWmAtTQriRD8HN+BCI8XV1BGAxf6l+nKnMhxxUDybChQWnza142DPMYYdnY1XIsH1LBcPM4EUXfuEp7rt9Ztcu7J821L+Ew1JYMW4m9JJUeAeCfVn55oWWO3zYSvKHwe77J/GQ1i7FOLU7OzFusj4HbXwKBgQCUfZVDLOg2jjnEVcD2ySYfWPC99XP75d3Xlm6Qc6dPNhYXb07xMnCOb+vLSEHMsvieWNbi75l+KyBQV4TyaOB7e0kHlgGZfdNCG185+19NMmHSsabLD0cmIadVZWdb43CG1RoTyH8H9A8qyfNC3uLPMwfrxHWljg/UX0SA4BBIeQKBgQCXo1n7GsebJ9WvMG/U0EAsRsLAEYhiqcJ69udWymTxxExPKvrIbx/hqMvwwGIFsgEzrxLTcyf/mJjf16JxOh7FkDx36mi/wOR8Jx9Fs5SAD5U3tAzpbtBlUY+lfkjGyCx+rgAukjFuCQI4nNuXgirbkaXmwnc8OtecsHagal1nMwKBgQCWVlZNkKhY53xTm+eMaEs/iXyRgOgDy1F5HP0KvRTZO7QbYjMrBm1ld5tWqPKVppdBwKroL+DFDgUbQBgu7gfdXW2kGksGZHaEOz4QTLJRpnEWnuCcRJGib/eMrUH9n4XiBv292ZQ7jsux+2ghSBRvajIFwEevzVZh3i34WSfMXQ=="
+          ],
+          "certificate": [
+            "MIIDATCCAemgAwIBAgIUHonmWdouy3/0dzGwxWEY2lIrttcwDQYJKoZIhvcNAQELBQAwEDEOMAwGA1UEAwwFaG9wbGEwHhcNMjYxMjE0MTI0NzMwWhcNMzYxMjExMTI0NzMwWjAQMQ4wDAYDVQQDDAVob3BsYTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALyeDL++atZCg16BK+GzhoMJ1+xNTsyaC/24ZZs3z5TwPWOFsrQHZp8Hn17VBf1LJBn6qECT49n6QbAxDzpmtri/QenRYkiXVetyLKZtDFeLXF+4dL1hk67ayKTsYYd/lljyM9scPIkBnuKBNxHjICo634Y02HXc6O8K5eCUei6aQfmThhjtX3ulCnSl4ixIR0gKRML185u37xFyut4Wf6A4r1bJw9FiT/APIcvIHxeHr/TrE0ItloQcNwwNolm5Qf1Af1yH7KI1Tijbhj8/el/ydQ4GLBDsEJ/X4juRtiGK5Aew1SqAXiBRrQqCdTxumZYeAnPvVjXpixDA9D8C0QcCAwEAAaNTMFEwHQYDVR0OBBYEFFSO+KGrBwcePb+F5IqMhjTrrOfpMB8GA1UdIwQYMBaAFFSO+KGrBwcePb+F5IqMhjTrrOfpMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBACydkV0Nf9Ij+I7kzeP6bX8O6adMPFE7Jp42/hmFNVczYM/FP+ww/K0QTM+U/M5mtEB1ig1OdV+xUqXUNMm4Gf1+mQdhBlGhwV6FOcyEae22hCG1a3zDVeejZ7UTLPU2S0aAwHnfO6FMJ/Xtm2mhHL6RISTMGlKjODYkqMnQMZB6475UUzr3KieNW01bqZZaj1b6uwlc/mU0sfhgKqpU2CkDNcyoozIAfu4b7y9cURaWub9LRqQGWpqe4putCRpgBkq7juwEufXqhLECd44X++vXabVpXnYcktcllwBabJT1m41tRv2rxUZXsudei4N+sZbqFWJoVYP5988+hvySCl4="
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -7,7 +7,7 @@ tags:
   - microservices
   - typescript
 difficulty: intermediate
-duration: 540  # étapes 00 à 06 pour l'instant
+duration: 600  # étapes 00 à 07 pour l'instant
 introTitle: "Le lab"
 requires: "0.13.0"
 options:
@@ -47,7 +47,7 @@ Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code v
 | 04 | Trouver un service sans adresse écrite en dur : un registre (Consul) | disponible |
 | 05 | Tout en conteneurs : Compose trouve les services par leur nom | disponible |
 | 06 | Savoir qui appelle : des jetons Keycloak, vérifiés par Kong et la gateway | disponible |
-| 07 | Une base par service, choisie selon son besoin (PostgreSQL, MongoDB) | à venir |
+| 07 | Une base par service : PostgreSQL pour les courses et les factures, MongoDB pour les statistiques | disponible |
 | 08 | Facultatif : déployer sur un orchestrateur (Docker Swarm) | à venir |
 
 **Prérequis** : TypeScript, Node.js et npm, Docker, et l'habitude d'au moins un framework web (Express, Angular, Spring…). NestJS n'est pas un prérequis : sa CLI, la structure d'un projet et ses décorateurs sont expliqués à leur première apparition. Les micro-services, leurs patterns et les outils tiers qui vont avec sont le sujet du lab.
