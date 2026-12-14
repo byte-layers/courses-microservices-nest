@@ -1,0 +1,4 @@
+node_modules/
+dist/
+ops/postgres/password.txt
+.swarm-created
