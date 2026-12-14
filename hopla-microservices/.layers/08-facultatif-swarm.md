@@ -11,7 +11,7 @@ Avec Compose, Hopla tourne sur une machine, et c'est vous qui le surveillez : un
 |---|---|
 | **nœud** (*node*) | une machine du Swarm ; ici une seule, la vôtre |
 | **pile** (*stack*) | une application décrite par un fichier Compose, déployée d'un coup |
-| **service** | un service de la pile, avec son nombre d'exemplaires voulu |
+| **service** | un programme de la pile (un service de Hopla, mais aussi Kafka ou PostgreSQL), avec son nombre d'exemplaires voulu |
 | **tâche** (*task*) | un exemplaire d'un service : un conteneur que Swarm lance, surveille et remplace |
 
 **Cette étape est facultative**, en dehors de l'objectif du lab. Vous écrivez une partie du fichier de la pile, puis vous observez l'orchestrateur par des expériences (🧪).
@@ -38,7 +38,7 @@ cd ~/byte-layers/microservices/hopla && if [ "$(docker info --format '{{.Swarm.L
 > |---|---|
 > | `docker info --format '{{.Swarm.LocalNodeState}}'` | l'état Swarm de votre Docker : `active` ou `inactive` |
 > | `docker swarm init` | faire de votre machine un Swarm d'un nœud, qui en est le **manager** (celui qui décide où tournent les tâches) |
-> | `touch .swarm-created` | laisser une trace dans le projet : le bloc qui démonte la pile, à la fin de l'étape, ne quittera Swarm que si c'est ce bloc-ci qui l'a activé |
+> | `touch .swarm-created` | laisser une trace dans le projet : à la fin de l'étape, Swarm ne sera désactivé que si ce fichier existe, c'est-à-dire si c'est cette commande qui l'a activé |
 
 > ⚠️ **Si `docker swarm init` demande une adresse** (« could not choose an IP address to advertise »), votre machine a plusieurs interfaces réseau : relancez-le avec `--advertise-addr 127.0.0.1`, puis `touch .swarm-created`.
 
@@ -196,11 +196,11 @@ printf 'ops/postgres/password.txt\n.swarm-created\n' >> .gitignore
 | `configs:` à la place des montages de `./ops` | une **config** Swarm : un fichier que Swarm garde et pose dans le conteneur, sur n'importe quel nœud, là où un montage n'existe que sur votre machine |
 | `secrets:` et `POSTGRES_PASSWORD_FILE` | un **secret** : comme une config, mais chiffré par Swarm, et posé dans `/run/secrets/postgres-password` ; l'image PostgreSQL lit son mot de passe dans le fichier nommé par `POSTGRES_PASSWORD_FILE` |
 | `ports:` sans `127.0.0.1` | Swarm publie un port sur toutes les adresses de la machine, par le réseau qu'il crée pour recevoir le trafic de l'extérieur (*ingress*) : l'API d'administration de Kong (sans authentification) et Keycloak (`admin`/`admin`) deviennent joignables depuis votre réseau local, le temps de l'étape |
-| Kafka sans écoute `HOST` | Kafka n'annonce plus l'adresse `127.0.0.1:28730`, celle des programmes lancés sur votre machine : depuis l'étape 05, tous tournent en conteneurs et le joignent par `kafka:9094` |
+| plus d'écoute `HOST` pour Kafka | dans `compose.yaml`, Kafka écoute aussi sur une adresse pour les programmes lancés sur votre machine (`127.0.0.1:28730`) ; elle disparaît : depuis l'étape 05, tous tournent en conteneurs et le joignent par `kafka:9094` |
 
-Le secret ne couvre que le mot de passe d'administration de PostgreSQL : ceux de `rides` et d'`invoicing` restent écrits dans leur `DATABASE_URL`. Pour les cacher aussi, le code des services devrait lire un fichier de secret, ce que celui de Hopla ne fait pas.
+Le secret ne couvre que le mot de passe d'administration de PostgreSQL : ceux de `rides` et d'`invoicing` restent écrits dans leur `DATABASE_URL`. Pour les cacher aussi, le code des services devrait lire un fichier de secret, ce que le code de Hopla ne fait pas.
 
-🚧 **À écrire**, avec la documentation ci-dessous, l'indice en recours : sous `services:`, à la place du commentaire, ajoutez les six services de l'application : `pricing`, `rides`, `gateway`, `invoicing`, `notifications`, `analytics`. Pour chacun, reprenez de `compose.yaml` son `environment` et son `healthcheck` s'il en a un, sans `build:` ni `depends_on:`, avec à la place son image `hopla-<service>`, construite par `docker compose build`. Pour `pricing`, ajoutez une section `deploy:` qui demande **deux exemplaires**, et une **mise à jour progressive** : un exemplaire à la fois, le nouveau démarré avant d'arrêter l'ancien, retour à la version précédente si la mise à jour échoue.
+🚧 **À écrire**, en vous aidant de la documentation ci-dessous (l'indice est là si vous bloquez) : sous `services:`, sous le commentaire « Les services de l'application… », ajoutez les six services de l'application : `pricing`, `rides`, `gateway`, `invoicing`, `notifications`, `analytics`. Pour chacun, reprenez de `compose.yaml` son `environment` et son `healthcheck` s'il en a un, sans `build:` ni `depends_on:`, avec à la place son image `hopla-<service>`, construite par `docker compose build`. Pour `pricing`, ajoutez une section `deploy:` qui demande **deux exemplaires**, et une **mise à jour progressive** : un exemplaire à la fois, le nouveau démarré avant d'arrêter l'ancien, retour à la version précédente si la mise à jour échoue.
 
 📖 [La section `deploy` du format Compose](https://docs.docker.com/reference/compose-file/deploy/), [déployer une pile](https://docs.docker.com/engine/swarm/stack-deploy/).
 
@@ -306,7 +306,7 @@ docker service ps hopla-swarm_invoicing --format '{{.Name}}  {{.CurrentState}}  
 
 Selon l'ordre dans lequel les services ont démarré, zéro, une ou plusieurs lignes `Failed … non-zero exit (1)` : l'exemplaire est tombé, faute de Kafka ou de base prête. Swarm en a lancé un autre, jusqu'à ce qu'il tienne (`Running`). C'est l'état voulu (« un exemplaire d'`invoicing` qui tourne ») qui est maintenu, pas un ordre de démarrage.
 
-Puis faites passer trois courses par Kong : `tools/complete-rides.sh 3` fait demander trois courses par `alice` et les fait terminer par `bob`, avec leurs jetons Keycloak.
+Puis faites passer trois courses par Kong : `tools/complete-rides.sh 3` fait demander trois courses par la passagère `alice` et les fait terminer par le chauffeur `bob`, deux comptes du realm Keycloak, chacun avec son jeton.
 
 ```exec
 cd ~/byte-layers/microservices/hopla && until curl -s -o /dev/null http://127.0.0.1:28760/realms/hopla; do sleep 2; done && sh tools/complete-rides.sh 3
@@ -330,6 +330,15 @@ echo "La pile hopla-swarm tourne, pricing en deux exemplaires."
 docker service logs hopla-swarm_pricing 2>/dev/null | grep estimation | cut -d' ' -f1 | cut -d. -f1,2 | sort | uniq -c
 ```
 
+> 🔍 **Comprendre la commande**
+>
+> | Morceau | Rôle |
+> |---|---|
+> | `docker service logs hopla-swarm_pricing` | les journaux de tous les exemplaires, chaque ligne préfixée par le nom de sa tâche, comme `hopla-swarm_pricing.1.x7k…@docker-desktop \|` |
+> | `grep estimation` | garder les lignes d'estimation de prix |
+> | `cut -d' ' -f1 \| cut -d. -f1,2` | garder le préfixe, puis ses deux premiers morceaux séparés par des points : `hopla-swarm_pricing.1` |
+> | `sort \| uniq -c` | trier, puis compter les lignes identiques : une ligne par exemplaire, avec son nombre d'estimations |
+
 Un seul exemplaire a fait toutes les estimations. Le transport TCP de Nest ouvre **une connexion** de `rides` vers `pricing`, et la garde ouverte : l'adresse virtuelle a choisi un exemplaire à l'ouverture, et tous les appels suivent cette connexion. Swarm répartit les connexions, pas les appels ; pour répartir chaque appel, il faut plusieurs connexions, ou un protocole par requête comme HTTP derrière un répartiteur.
 
 🧪 Supprimez de force le conteneur de cet exemplaire, comme une panne, puis faites passer trois courses et recomptez les estimations :
@@ -352,7 +361,7 @@ Les trois courses répondent `201`, et leurs estimations sont chez l'autre exemp
 until [ "$(docker service ls --filter name=hopla-swarm_pricing --format '{{.Replicas}}')" = 2/2 ]; do sleep 1; done; docker service ps hopla-swarm_pricing --format '{{.Name}}  {{.CurrentState}}  {{.Error}}'
 ```
 
-Une ligne `Failed … (137)` : le conteneur tué. Au-dessus, sous le même nom de tâche, un exemplaire `Running` depuis quelques secondes. Personne ne l'a relancé : Swarm maintient l'état voulu.
+Une ligne `Failed … (137)` : le conteneur tué (137 : arrêté de force). Au-dessus, avec le même numéro d'exemplaire, une nouvelle tâche `Running` depuis quelques secondes. Vous n'avez rien relancé : Swarm maintient l'état voulu.
 
 ```verify
 for i in $(seq 1 30); do r=$(docker service ls --filter name=hopla-swarm_pricing --format '{{.Replicas}}'); [ "$r" = 2/2 ] && break; sleep 1; done
@@ -380,11 +389,11 @@ cd ~/byte-layers/microservices/hopla && docker service update --force --detach=f
 > | `sleep 2; … complete-rides.sh 10` | laisser la mise à jour commencer, puis faire passer dix courses |
 > | `wait; tail -1 /tmp/hopla-update.log` | attendre la fin de la commande d'arrière-plan, puis afficher sa dernière ligne |
 
-Les dix courses répondent `201`, et la mise à jour finit par « Service hopla-swarm_pricing converged ». Avec la mise à jour progressive demandée dans `compose.swarm.yaml` (`parallelism: 1` et `order: start-first`), Swarm démarre un nouvel exemplaire, attend qu'il soit sain (son `healthcheck`), puis arrête un ancien : `pricing` n'est jamais sans exemplaire prêt. Une requête en cours sur l'exemplaire arrêté pourrait encore échouer ; ici, aucune des dix.
+Les dix courses répondent `201`, et la mise à jour finit par « Service hopla-swarm_pricing converged ». La mise à jour progressive demandée dans `compose.swarm.yaml` y est pour beaucoup : avec `parallelism: 1`, Swarm ne remplace qu'un exemplaire à la fois, et l'autre continue de répondre ; avec `order: start-first`, il démarre le nouvel exemplaire et attend qu'il soit sain (son `healthcheck`) avant d'arrêter l'ancien. Ce second réglage compte surtout pour un service à un seul exemplaire, qui sans lui resterait un moment sans personne pour répondre. Une requête en cours sur l'exemplaire arrêté pourrait encore échouer ; ici, aucune des dix.
 
 > 💡 **Changer le nombre d'exemplaires** : `docker service scale hopla-swarm_pricing=3`. Mais le fichier reste la référence : le prochain `docker stack deploy` remet `replicas: 2`. Pour revenir à la version d'avant une mise à jour : `docker service rollback hopla-swarm_pricing`.
 
-> ⚖️ **Ce que ce Swarm d'un nœud ne montre pas.** Si votre machine tombe, tout tombe : la tenue aux pannes vient de plusieurs nœuds, et de trois managers (ou cinq) : une décision de Swarm demande l'accord de la majorité d'entre eux, ce qui reste possible si l'un tombe. Et un service qui garde des données (PostgreSQL, Kafka, MongoDB) ne se déplace pas d'un nœud à l'autre avec son volume local : on l'attache à un nœud, ou on le laisse à un service géré.
+> ⚖️ **Ce que ce Swarm d'un nœud ne montre pas.** Si votre machine tombe, tout tombe : la tenue aux pannes vient de plusieurs nœuds, et de trois managers (ou cinq) : une décision de Swarm demande l'accord de la majorité d'entre eux, ce qui reste possible si l'un tombe. Et un service qui garde des données (PostgreSQL, Kafka, MongoDB) ne se déplace pas d'un nœud à l'autre avec son volume local : on lui impose de tourner toujours sur le même nœud (une contrainte de placement), ou on le confie à un service géré.
 
 ```verify
 for i in $(seq 1 30); do r=$(docker service ls --filter name=hopla-swarm_pricing --format '{{.Replicas}}'); [ "$r" = 2/2 ] && break; sleep 1; done
@@ -403,13 +412,13 @@ cd ~/byte-layers/microservices/hopla && git add -A && git -c user.name=Lab -c us
 
 `!! ops/postgres/password.txt` : `!!` est la marque de Git pour un fichier ignoré.
 
-Retirez la pile, puis les volumes de la pile une fois tous ses conteneurs arrêtés. Si Swarm a été activé par le bloc du début de l'étape, celui-ci le désactive (`docker swarm leave --force`) ; s'il l'était déjà avant, il n'y touche pas :
+Retirez la pile, puis les volumes de la pile une fois tous ses conteneurs arrêtés. Si c'est le bloc du début de l'étape qui a activé Swarm, le bloc suivant le désactive (`docker swarm leave --force`) ; si Swarm était actif avant l'étape, il n'y touche pas :
 
 ```exec
-cd ~/byte-layers/microservices/hopla && docker stack rm hopla-swarm && until [ -z "$(docker ps -aq -f label=com.docker.stack.namespace=hopla-swarm)" ]; do sleep 2; done; until docker volume rm hopla-swarm_kafka-data hopla-swarm_pg-data hopla-swarm_mongo-data >/dev/null 2>&1; do sleep 2; done; if [ -e .swarm-created ]; then docker swarm leave --force && rm .swarm-created; fi; docker stack ls
+cd ~/byte-layers/microservices/hopla && docker stack rm hopla-swarm && until [ -z "$(docker ps -aq -f label=com.docker.stack.namespace=hopla-swarm)" ]; do sleep 2; done; for v in $(docker volume ls -q -f name=hopla-swarm_); do until docker volume rm $v >/dev/null 2>&1; do sleep 2; done; done; if [ -e .swarm-created ]; then docker swarm leave --force && rm .swarm-created; fi; docker stack ls
 ```
 
-L'application Compose de l'étape 07 se relance avec `docker compose up -d --wait`, et retrouve ses données : `docker compose down`, sans `-v`, a gardé ses volumes.
+L'application Compose de l'étape 07 se relance avec `docker compose up -d --wait`, et retrouve ses données : l'arrêt du début de l'étape, `docker compose down` sans `-v`, a gardé ses volumes.
 
 ```verify
 docker stack ls --format '{{.Name}}' | grep -qx hopla-swarm && { echo "La pile hopla-swarm tourne encore : docker stack rm hopla-swarm"; exit 1; }
@@ -420,7 +429,7 @@ echo "La pile hopla-swarm est retirée."
 
 - Un **orchestrateur** maintient un **état voulu** : quels services, combien d'exemplaires, comment les mettre à jour. **Docker Swarm**, intégré à Docker, lit le format Compose ; **Kubernetes** applique les mêmes idées.
 - Une **pile** se déploie avec `docker stack deploy`, à partir d'**images** déjà construites ; `configs` et **secrets** remplacent les fichiers montés de la machine.
-- Swarm relance une **tâche** qui tombe, répartit les **connexions** entre les exemplaires d'un service derrière une adresse virtuelle (une connexion TCP gardée ouverte reste sur le même exemplaire), et le **met à jour progressivement** (`update_config`), sans interruption quand le nouvel exemplaire démarre d'abord.
+- Swarm relance une **tâche** qui tombe, répartit les **connexions** entre les exemplaires d'un service derrière une adresse virtuelle (une connexion TCP gardée ouverte reste sur le même exemplaire), et le **met à jour progressivement** (`update_config`) : un exemplaire à la fois, le nouveau prêt avant l'arrêt de l'ancien.
 - Ce qui reste à faire pour la production : plusieurs nœuds et managers, un registre d'images, des services de données attachés à un nœud ou gérés.
 
 Le lab Hopla s'arrête ici : de trois services en TCP à une pile orchestrée, avec ses files, sa passerelle, sa découverte, ses jetons et ses bases.

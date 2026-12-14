@@ -24,7 +24,7 @@ def check(label, ok):
 
 def teardown():
     sh('docker stack rm hopla-swarm >/dev/null 2>&1; until [ -z "$(docker ps -aq -f label=com.docker.stack.namespace=hopla-swarm)" ]; do sleep 2; done; '
-       'for v in kafka-data pg-data mongo-data; do docker volume rm hopla-swarm_$v >/dev/null 2>&1; done', timeout=300)
+       'for v in $(docker volume ls -q -f name=hopla-swarm_); do docker volume rm $v >/dev/null 2>&1; done', timeout=300)
     sh('docker compose -p hopla down -v --remove-orphans 2>/dev/null')
 
 swarm_before = sh("docker info --format '{{.Swarm.LocalNodeState}}'")[1]
