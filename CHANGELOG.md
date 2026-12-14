@@ -2,6 +2,12 @@
 
 Un tag = une version publiée sur byte-layers.com.
 
+## hopla-microservices/v12 — 2026-12-14
+
+- Étape 08 publiée, facultative : Hopla sur Docker Swarm. Pile `hopla-swarm` d'après `compose.swarm.yaml` (infrastructure donnée : `replicated-job` pour la création du topic, `configs` pour Kong, Keycloak et `init.sql`, secret pour le mot de passe d'administration de PostgreSQL ; les six services de l'application à écrire, `pricing` en deux exemplaires avec mise à jour progressive). 🧪 tâches relancées faute de Kafka prêt, estimations toutes chez un exemplaire (une connexion TCP : l'adresse virtuelle répartit les connexions, pas les appels), exemplaire tué remplacé et connexion rouverte vers l'autre, mise à jour pendant dix courses sans erreur. Swarm n'est quitté que si l'étape l'a activé.
+- `kit/solutions/08`, `kit/tools/replay-08.py` (rejeu entier vert sur Docker Desktop macOS, Swarm déjà actif : `swarm init`/`leave` non joués). Linux, Windows et un vrai Swarm à plusieurs nœuds non testés.
+- Test théâtre (6 puis 7 sections, second passage) ; relecture notée (grille v9) : 73,7 au premier tour (répartition des appels mal décrite, corrigée après mesure), 81/100 au second.
+
 ## hopla-microservices/v11 — 2026-12-14
 
 - Étape 07 publiée : une base par service. PostgreSQL 18.1 (bases `rides` et `invoicing`, un utilisateur chacune, `REVOKE CONNECT`) et MongoDB 8.2 (`analytics`), pilotes `pg` et `mongodb` sans ORM ; dépôt de données de `rides`, facturation idempotente par la clé primaire (`ON CONFLICT DO NOTHING`, `fromBeginning`), upsert et agrégation dans MongoDB. 🧪 course perdue au redémarrage puis conservée, accès refusé à la base d'un autre service, facture en double refusée puis ignorée (requête à compléter), rejeu d'`analytics` deux fois (l'historique Kafka s'ajoute, puis plus rien ne change).
