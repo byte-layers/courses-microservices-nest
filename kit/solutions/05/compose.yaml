@@ -1,0 +1,139 @@
+name: hopla
+
+services:
+  kafka:
+    image: apache/kafka:4.4.0
+    hostname: kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: HOST://:9092,DOCKER://:9094,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://127.0.0.1:28730,DOCKER://kafka:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,DOCKER:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9094", "--list"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  kafka-init:
+    image: apache/kafka:4.4.0
+    command: /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9094 --create --if-not-exists --topic ride-events --partitions 3
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  pricing:
+    build:
+      context: .
+      args:
+        APP: pricing
+    environment:
+      KAFKA_BROKERS: kafka:9094
+      PRICING_HOST: 0.0.0.0
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(28712, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
+      interval: 5s
+      retries: 10
+
+  rides:
+    build:
+      context: .
+      args:
+        APP: rides
+    environment:
+      KAFKA_BROKERS: kafka:9094
+      RIDES_HOST: 0.0.0.0
+      PRICING_HOST: pricing
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(28711, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
+      interval: 5s
+      retries: 10
+    depends_on:
+      pricing:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+
+  gateway:
+    build:
+      context: .
+      args:
+        APP: gateway
+    environment:
+      KAFKA_BROKERS: kafka:9094
+      GATEWAY_HOST: 0.0.0.0
+      RIDES_HOST: rides
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(28700, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
+      interval: 5s
+      retries: 10
+    depends_on:
+      rides:
+        condition: service_healthy
+
+  invoicing:
+    build:
+      context: .
+      args:
+        APP: invoicing
+    environment:
+      KAFKA_BROKERS: kafka:9094
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+
+  notifications:
+    build:
+      context: .
+      args:
+        APP: notifications
+    environment:
+      KAFKA_BROKERS: kafka:9094
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+
+  analytics:
+    build:
+      context: .
+      args:
+        APP: analytics
+    environment:
+      KAFKA_BROKERS: kafka:9094
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+
+  kong:
+    image: kong:3.9.5
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/kong.yml
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_ADMIN_GUI_LISTEN: 0.0.0.0:8002
+      KONG_ADMIN_GUI_API_URL: http://127.0.0.1:28741
+    ports:
+      - "127.0.0.1:28740:8000"
+      - "127.0.0.1:28741:8001"
+      - "127.0.0.1:28742:8002"
+    volumes:
+      - ./ops/kong:/kong:ro
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+volumes:
+  kafka-data:
