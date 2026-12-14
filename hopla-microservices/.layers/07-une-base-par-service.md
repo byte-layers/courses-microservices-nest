@@ -297,11 +297,7 @@ cd ~/byte-layers/microservices/hopla && docker compose up -d --wait postgres mon
 cd ~/byte-layers/microservices/hopla && docker compose exec postgres psql -U rides -d invoicing -c 'select 1'
 ```
 
-« permission denied for database "invoicing" » : l'utilisateur `rides` ne peut pas lire les factures. Sur sa propre base, il se connecte :
-
-```exec
-cd ~/byte-layers/microservices/hopla && docker compose exec postgres psql -U rides -d rides -c 'select current_user, current_database()'
-```
+« permission denied for database "invoicing" » : l'utilisateur `rides` ne peut pas lire les factures. Relancez la même commande en remplaçant `-d invoicing` par `-d rides`, sa propre base : `select 1` répond `1`, il se connecte.
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
@@ -525,7 +521,7 @@ echo "rides passe par son dépôt PostgreSQL."
 
 <!-- goal: connect -->
 
-`invoicing` reçoit chaque événement `ride-events` au moins une fois, parfois plus : un consommateur Kafka qui tombe avant d'avoir enregistré sa position dans le topic (son *offset*) relit, au redémarrage, les messages qui suivent sa dernière position enregistrée. La table des factures a pour **clé primaire** (la colonne dont la valeur ne peut pas apparaître deux fois) l'identifiant de la course : une seconde facture pour la même course est refusée par la base elle-même. Le bloc suivant réécrit le service d'`invoicing` :
+Une course terminée, une facture, jamais deux. À l'étape 02, Kafka livre chaque événement « au moins une fois » : `invoicing` doit rester **idempotent**. Il reçoit chaque événement `ride-events` au moins une fois, parfois plus : un consommateur Kafka qui tombe avant d'avoir enregistré sa position dans le topic (son *offset*) relit, au redémarrage, les messages qui suivent sa dernière position enregistrée. La table des factures a pour **clé primaire** (la colonne dont la valeur ne peut pas apparaître deux fois) l'identifiant de la course : une seconde facture pour la même course est refusée par la base elle-même. Le bloc suivant réécrit le service d'`invoicing` :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && cat > apps/invoicing/src/invoicing.service.ts <<'EOF'
@@ -575,9 +571,11 @@ EOF
 | `ON CONFLICT (ride_id) DO NOTHING` | si la ligne existe déjà, ne rien faire, sans erreur |
 | `rowCount === 0` | aucune ligne insérée : la course est déjà facturée, on ne refait pas le PDF |
 
+> 💡 **La ligne est écrite avant le PDF.** Si `invoicing` tombe entre les deux, la course est notée comme facturée, mais son PDF manque, et une relecture ne le refera pas. En vrai, on garde un état (`pending`, puis `ready` une fois le PDF fait) pour reprendre les factures inachevées.
+
 La facturation est **idempotente** : traiter un événement deux fois a le même effet qu'une fois.
 
-Puisqu'un événement relu ne refacture rien, `invoicing` peut lire le topic depuis le début quand il n'a pas encore de position enregistrée, au lieu de commencer à sa fin et de manquer les courses terminées pendant qu'il rejoignait son groupe. Le bloc suivant réécrit son `main.ts` avec l'option `subscribe: { fromBeginning: true }`, celle qu'`analytics` a déjà :
+Puisqu'un événement relu ne refacture rien, `invoicing` peut lire le topic depuis le début quand il n'a pas encore de position enregistrée, au lieu de commencer à sa fin et de manquer les courses terminées pendant qu'il rejoignait son groupe. Le bloc suivant réécrit son `main.ts` avec l'option `subscribe: { fromBeginning: true }`, celle qu'`analytics` a déjà. Dans votre projet, elle ne change rien pour l'instant : le groupe `invoicing` a une position depuis l'étape 02, et il repart de là. Elle sert à un `invoicing` neuf, déployé sur un Kafka vide de ses positions :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && cat > apps/invoicing/src/main.ts <<'EOF'
@@ -662,7 +660,7 @@ EOF
 |---|---|
 | `collection('completed_rides')` | une **collection** : l'équivalent MongoDB d'une table, sans forme imposée |
 | `updateOne({ _id }, { $setOnInsert }, { upsert: true })` (`$setOnInsert` : les champs écrits seulement à la création) | insérer le document s'il n'existe pas, ne rien changer s'il existe : un événement relu ne compte pas deux fois |
-| `aggregate([{ $group … }])` | une **agrégation** : `$group` regroupe les documents, ici tous ensemble, pour les compter et additionner les prix |
+| `aggregate([{ $group … }])` | une **agrégation** : `$group` regroupe les documents, ici tous ensemble, pour les compter et additionner les prix ; à chaque événement, la base relit toute la collection, ce qui suffit pour un lab, pas pour des millions de courses |
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
@@ -681,11 +679,27 @@ Reconstruisez les images et relancez toute l'application ; terminez trois course
 cd ~/byte-layers/microservices/hopla && docker compose up -d --build --wait && sh tools/complete-rides.sh 3
 ```
 
-Les courses sont dans la base de `rides`, les factures dans celle d'`invoicing` :
+Les courses sont dans la base de `rides`, les factures dans celle d'`invoicing`. Reconstruit, `invoicing` peut mettre une trentaine de secondes à rejoindre son groupe Kafka, puis deux secondes par facture : le bloc attend que la base compte au moins trois factures, puis affiche les deux tables.
 
 ```exec
-cd ~/byte-layers/microservices/hopla && sleep 8 && docker compose exec postgres psql -U rides -d rides -c 'select id, status, price_cents from rides' && docker compose exec postgres psql -U invoicing -d invoicing -c 'select ride_id, price_cents from invoices'
+cd ~/byte-layers/microservices/hopla && until [ "$(docker compose exec -T postgres psql -U invoicing -d invoicing -tAc 'select count(*) from invoices')" -ge 3 ]; do sleep 2; done && docker compose exec postgres psql -U rides -d rides -c 'select id, status, price_cents from rides' && docker compose exec postgres psql -U invoicing -d invoicing -c 'select ride_id, price_cents from invoices'
 ```
+
+🧪 La base refuse-t-elle vraiment une seconde facture ? Essayez d'insérer à la main une copie de la première :
+
+```exec
+cd ~/byte-layers/microservices/hopla && docker compose exec postgres psql -U invoicing -d invoicing -c 'insert into invoices (ride_id, price_cents) select ride_id, price_cents from invoices limit 1'
+```
+
+« duplicate key value violates unique constraint "invoices_pkey" » : la clé primaire refuse la ligne. Relancez la même commande en ajoutant, à la fin de la requête SQL, la clause qu'`invoicing` utilise pour ignorer ce conflit sans erreur. PostgreSQL doit répondre `INSERT 0 0` : aucune ligne insérée.
+
+````solution
+La commande complète :
+
+```bash
+cd ~/byte-layers/microservices/hopla && docker compose exec postgres psql -U invoicing -d invoicing -c 'insert into invoices (ride_id, price_cents) select ride_id, price_cents from invoices limit 1 on conflict (ride_id) do nothing'
+```
+````
 
 🧪 Refaites l'expérience du début de l'étape : `alice` demande une course, `rides` redémarre, puis on redemande la même course. Le code HTTP s'affiche à la fin de la réponse.
 
@@ -695,13 +709,28 @@ A=$(curl -s -X POST http://127.0.0.1:28760/realms/hopla/protocol/openid-connect/
 
 `200` : la course a survécu, elle était dans PostgreSQL.
 
-🧪 Faites relire tout le topic `ride-events` à `analytics` : le bloc l'arrête, remet sa position au début du topic, le redémarre, et affiche son dernier total avant et après :
+🧪 Faites relire tout le topic `ride-events` à `analytics` : le bloc affiche son dernier total, l'arrête, remet sa position au début du topic, le redémarre, puis affiche son nouveau total :
 
 ```exec
-cd ~/byte-layers/microservices/hopla && docker compose logs analytics --tail 1 && docker compose stop analytics && docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9094 --group analytics --reset-offsets --to-earliest --topic ride-events --execute && docker compose up -d --wait analytics && sleep 8 && docker compose logs analytics --tail 1
+cd ~/byte-layers/microservices/hopla && docker compose logs analytics | grep "chiffre d'affaires" | tail -1 && docker compose stop analytics && docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9094 --group analytics --reset-offsets --to-earliest --topic ride-events --execute && docker compose up -d --wait analytics && sleep 8 && docker compose logs analytics | grep "chiffre d'affaires" | tail -1
 ```
 
-Le même nombre de courses, le même chiffre d'affaires : chaque événement relu a retrouvé son document. Avec des totaux gardés en mémoire et additionnés à chaque message, ce rejeu les aurait comptés une seconde fois.
+> 🔍 **Comprendre la commande**
+>
+> | Morceau | Rôle |
+> |---|---|
+> | `docker compose logs analytics \| grep "chiffre d'affaires" \| tail -1` | la dernière ligne de total écrite par `analytics` |
+> | `docker compose stop analytics` | arrêter le consommateur : Kafka refuse de déplacer la position d'un groupe qui a un membre actif |
+> | `kafka-consumer-groups.sh … --group analytics --reset-offsets --to-earliest --topic ride-events` | ramener la position du groupe `analytics` au premier message du topic |
+> | `--execute` | appliquer ce changement ; sans lui, la commande montre seulement ce qu'elle ferait |
+
+Le total a augmenté : le topic garde toutes les courses terminées depuis l'étape 02, et MongoDB ne connaissait que celles de cette étape. Ce premier rejeu a rangé les anciennes. Relancez le même bloc :
+
+```exec
+cd ~/byte-layers/microservices/hopla && docker compose logs analytics | grep "chiffre d'affaires" | tail -1 && docker compose stop analytics && docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9094 --group analytics --reset-offsets --to-earliest --topic ride-events --execute && docker compose up -d --wait analytics && sleep 8 && docker compose logs analytics | grep "chiffre d'affaires" | tail -1
+```
+
+Cette fois, le même nombre de courses, le même chiffre d'affaires : chaque événement relu a retrouvé son document. Avec des totaux gardés en mémoire et additionnés à chaque message, ce rejeu les aurait comptés une seconde fois.
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
@@ -710,7 +739,8 @@ n=$(docker compose exec -T postgres psql -U rides -d rides -tAc "select count(*)
 f=$(docker compose exec -T postgres psql -U invoicing -d invoicing -tAc "select count(*) from invoices")
 [ "${f:-0}" -ge 3 ] || { echo "La base d'invoicing compte $f facture(s), on en attend au moins 3."; exit 1; }
 m=$(docker compose exec -T mongo mongosh --quiet analytics --eval 'db.completed_rides.countDocuments()')
-[ "$m" = "$n" ] || { echo "MongoDB compte $m course(s), PostgreSQL $n : un rejeu a-t-il compté deux fois ?"; exit 1; }
+k=$(docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9094 --topic ride-events --from-beginning --timeout-ms 8000 --property print.key=true --property print.value=false 2>/dev/null | grep -E '^[0-9a-f-]{36}$' | sort -u | wc -l | tr -d ' ')
+[ "$m" = "$k" ] || { echo "MongoDB compte $m course(s), le topic en contient $k : relancez le rejeu d'analytics."; exit 1; }
 echo "Les données survivent au redémarrage, et un rejeu ne compte pas deux fois."
 ```
 

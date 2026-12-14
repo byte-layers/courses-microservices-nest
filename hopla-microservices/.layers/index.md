@@ -18,7 +18,7 @@ contract:
   goal_verbs: [install, create, configure, implement, run, connect, observe, secure]
   level: intermediate
   profile: [learner, professional]
-  knows: ["TypeScript", "les frameworks web", "Node.js", "npm", "Docker"]
+  knows: ["TypeScript", "les frameworks web", "Node.js", "npm", "Docker", "les bases de SQL"]
   subject: ["micro-services", "patterns d'architecture micro-services", "NestJS : CLI, monorepo et transports", "third parties : RabbitMQ, Kafka, Kong, Consul, Keycloak…"]
   scaffold: from-scratch
   scaffold_reason: "Savoir créer le projet Nest et comprendre la structure du monorepo et son rôle fait partie de l'objectif. Les configurations propres aux third parties (Kafka, Keycloak…) sont fournies toutes prêtes et vulgarisées rapidement, tant que ça reste digeste : ce n'est pas le cœur du lab, mais c'est nécessaire. Quand c'est possible, un élément de référence à observer, puis l'apprenant fait le sien, avec des renvois à la doc officielle."
