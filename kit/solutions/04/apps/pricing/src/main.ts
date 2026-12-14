@@ -14,8 +14,8 @@ const app = await NestFactory.createMicroservice<MicroserviceOptions>(PricingMod
 await app.listen();
 
 const deregister = await register('pricing', host, port);
-// Ctrl+C : se désinscrire de Consul avant de s'arrêter. Le signal arrive deux fois (du terminal, puis relayé par la
-// CLI Nest) : on ne s'arrête qu'une fois.
+// Ctrl+C : se désinscrire de Consul avant de s'arrêter. Le signal d'arrêt arrive deux fois (du terminal, puis relayé
+// par la CLI Nest) : on ne s'arrête qu'une fois.
 let stopping = false;
 const stop = async () => {
   if (stopping) return;

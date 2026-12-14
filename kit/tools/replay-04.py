@@ -108,12 +108,12 @@ try:
                     capture('services', 'pricing')
                 continue
             if num == '04.5' and execs == 1:
-                # 🧪 Un arrêt propre : Ctrl+C du second pricing, la boucle de quatre courses, puis relance
+                # 🧪 Un arrêt propre : Ctrl+C du second pricing, avant la boucle de quatre courses
                 stop('pricing2'); time.sleep(1)
                 check('Ctrl+C : pricing-28713 désinscrit aussitôt', passing('pricing') == ['pricing-28712'] and
                       [e['ServiceID'] for e in consul('/v1/health/checks/pricing') if e['ServiceID'] == 'pricing-28713'] == [])
                 before = len(estimations('pricing'))
-                c, out, _ = sh(loop4); check('quatre courses, toutes sur 28712', out.count('"status":"requested"') == 4 and len(estimations('pricing')) - before == 4)
+            if num == '04.5' and execs == 2:  # relance du second exemplaire, avant le kill -9
                 check('relance du second pricing', start('pricing2', 'PRICING_PORT=28713 npx nest start pricing --watch'))
                 check('de nouveau deux pricing', wait_passing('pricing', ['pricing-28712', 'pricing-28713']))
             c, out, dt = sh(body, cwd=HOPLA); print(f'   exec ({c}, {dt:.1f} s) :', out.splitlines()[0][:150] if out else '')
@@ -129,6 +129,8 @@ try:
                 check('quatre courses créées', out.count('"status":"requested"') == 4)
                 a, b = estimations('pricing'), estimations('pricing2')
                 check(f'réparties : {len(a)} sur 28712, {len(b)} sur 28713', len(a) >= 2 and len(b) >= 2)
+            if num == '04.5' and execs == 1:
+                check('quatre courses, toutes sur 28712', out.count('"status":"requested"') == 4 and len(estimations('pricing')) - before == 4)
             if num == '04.5' and 'kill -9' in body:
                 stop('pricing2')  # l'apprenant ferme aussi la CLI de Nest de ce terminal
             if num == '04.5' and 'seq 1 15' in body:

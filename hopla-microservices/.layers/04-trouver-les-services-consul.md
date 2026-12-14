@@ -102,7 +102,7 @@ docker compose up -d
 | `-client=0.0.0.0` | accepter les appels venus de l'extérieur du conteneur, donc de vos services |
 | port 28750 | l'**API HTTP** de Consul, où les services s'inscrivent, et son **interface web** |
 
-Ouvrez [http://localhost:28750](http://localhost:28750) : l'interface de Consul liste ses **Services**. Pour l'instant, un seul : `consul` lui-même.
+Ouvrez [http://localhost:28750](http://localhost:28750) : l'interface de Consul liste ses **Services**. Pour l'instant, la liste n'a qu'une ligne, `consul` : Consul s'inscrit lui-même comme service.
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
@@ -123,7 +123,7 @@ echo "Consul répond sur le port 28750."
 cd ~/byte-layers/microservices/hopla && npx nest g lib registry --prefix @hopla
 ```
 
-La CLI crée `libs/registry/` et déclare le nom `@hopla/registry` dans `tsconfig.json`. Elle y met aussi un module et un service d'exemple, dont on n'a pas besoin : Consul répond à de simples requêtes HTTP, deux fonctions suffisent. Le bloc suivant retire les fichiers d'exemple et écrit `libs/registry/src/consul.ts` :
+La CLI crée `libs/registry/` et déclare le nom `@hopla/registry` dans `tsconfig.json`. Elle y met aussi un module et un service d'exemple, dont on n'a pas besoin : Consul répond à de simples requêtes HTTP, deux fonctions suffisent, `register` et `resolve`. Le bloc suivant retire les fichiers d'exemple et écrit `libs/registry/src/consul.ts` :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && rm libs/registry/src/registry.* && cat > libs/registry/src/index.ts <<'EOF'
@@ -220,8 +220,8 @@ const app = await NestFactory.createMicroservice<MicroserviceOptions>(PricingMod
 await app.listen();
 
 const deregister = await register('pricing', host, port);
-// Ctrl+C : se désinscrire de Consul avant de s'arrêter. Le signal arrive deux fois (du terminal, puis relayé par la
-// CLI Nest) : on ne s'arrête qu'une fois.
+// Ctrl+C : se désinscrire de Consul avant de s'arrêter. Le signal d'arrêt arrive deux fois (du terminal, puis relayé
+// par la CLI Nest) : on ne s'arrête qu'une fois.
 let stopping = false;
 const stop = async () => {
   if (stopping) return;
@@ -258,18 +258,18 @@ EOF
 
 | Ligne | Rôle |
 |---|---|
-| `host`, `port` | lus une fois, puis servis deux fois : pour écouter, et pour dire à Consul où joindre cet exemplaire |
+| `host`, `port` | lus une fois, puis utilisés à deux endroits : pour écouter, et pour dire à Consul où joindre cet exemplaire |
 | `register('pricing', host, port)` | l'inscription, après `app.listen()` : on ne s'annonce qu'une fois prêt à répondre |
-| `stop`, sur `SIGINT` et `SIGTERM` | à Ctrl+C, se désinscrire **avant** de s'arrêter, pour que Consul ne donne plus cet exemplaire |
-| `stopping` | Ctrl+C envoie le signal deux fois : du terminal, puis relayé par la CLI de Nest ; on ne s'arrête qu'une fois |
+| `stop`, sur `SIGINT` et `SIGTERM` | les signaux d'arrêt, envoyés par Ctrl+C et par le système : se désinscrire **avant** de s'arrêter, pour que Consul ne donne plus cet exemplaire |
+| `stopping` | Ctrl+C envoie le signal d'arrêt deux fois : du terminal, puis relayé par la CLI de Nest ; on ne s'arrête qu'une fois |
 
-`npx nest start pricing --watch` reconstruit `pricing` à chaque fichier modifié, mais la nouvelle bibliothèque n'est prise en compte qu'au démarrage : dans le terminal de `pricing`, arrêtez-le (Ctrl+C) et relancez-le :
+`npx nest start pricing --watch` reconstruit `pricing` à chaque fichier modifié, mais il ne voit une bibliothèque ajoutée au projet, ici `@hopla/registry`, qu'au démarrage : dans le terminal de `pricing`, arrêtez-le (Ctrl+C) et relancez-le :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && npx nest start pricing --watch
 ```
 
-Dans l'interface de Consul, un service `pricing` apparaît, avec **1 instance**. Ouvrez maintenant un **nouveau terminal** et lancez un second exemplaire sur le port 28713, avec la variable `PRICING_PORT` :
+Dans l'interface de Consul, un service `pricing` apparaît, avec **1 instance**. Ouvrez maintenant un **nouveau terminal** et lancez un second exemplaire sur le port 28713, avec la variable d'environnement `PRICING_PORT`, que `main.ts` lit pour choisir son port :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && PRICING_PORT=28713 npx nest start pricing --watch
@@ -423,13 +423,13 @@ EOF
 | Élément | Rôle |
 |---|---|
 | `resolve('pricing')` | à chaque demande de prix, la liste des exemplaires en bonne santé |
-| `this.next++ % instances.length` | le **tourniquet** (*round robin*) : le premier, puis le second, puis le premier… |
-| `ClientProxyFactory.create(…)` | le client TCP de Nest pour un exemplaire ; le module l'enregistrait avant pour une adresse fixe, ici on le crée pour l'adresse que Consul donne |
+| `this.next++ % instances.length` | le **tourniquet** (*round robin*) : le premier exemplaire de la liste, puis le suivant, puis de nouveau le premier… |
+| `ClientProxyFactory.create(…)` | le client TCP de Nest pour un exemplaire ; jusqu'ici, `rides.module.ts` enregistrait ce client, `PRICING_CLIENT`, pour une adresse fixe ; ici on le crée pour l'adresse que Consul donne |
 | `clients`, une `Map` | un client par exemplaire, gardé et réutilisé : il garde sa connexion ouverte |
 | `onApplicationShutdown` | fermer ces connexions quand `rides` s'arrête |
-| `rides.module.ts` | `PRICING_CLIENT`, le client à adresse fixe, disparaît ; `PricingClient` est déclaré comme fournisseur |
+| `rides.module.ts` | `PRICING_CLIENT`, le client à adresse fixe enregistré jusqu'ici, disparaît ; `PricingClient` est déclaré comme fournisseur |
 
-`rides` tourne en `--watch`, mais pour la même raison que `pricing`, arrêtez-le (Ctrl+C) et relancez-le dans son terminal :
+`rides` tourne en `--watch`, mais il utilise maintenant la bibliothèque `@hopla/registry`, et `--watch` ne voit une bibliothèque ajoutée qu'au démarrage : arrêtez-le (Ctrl+C) et relancez-le dans son terminal :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && npx nest start rides --watch
@@ -441,7 +441,7 @@ Demandez quatre courses par Kong, avec la clé de l'appli passager :
 for i in 1 2 3 4; do curl -s -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}'; echo; done
 ```
 
-Les quatre courses sont créées. Regardez les terminaux des deux `pricing` : chacun affiche deux lignes `estimation de 4 km sur le port …`, l'un `28712`, l'autre `28713`. `rides` a réparti les appels entre les deux exemplaires, sans qu'aucune adresse ne soit écrite dans son code.
+Les quatre courses sont créées. Regardez les terminaux des deux exemplaires de `pricing`, ports 28712 et 28713 : chacun affiche deux lignes `estimation de 4 km sur le port …`, l'un `28712`, l'autre `28713`. `rides` a réparti les appels entre les deux exemplaires, sans qu'aucune adresse ne soit écrite dans son code.
 
 ```verify
 for i in 1 2 3 4; do code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}'); [ "$code" = 201 ] || { echo "Une demande de course répond $code au lieu de 201 : rides a-t-il été relancé, et Consul a-t-il deux pricing en bonne santé ?"; exit 1; }; done
@@ -457,11 +457,17 @@ echo "rides trouve pricing par Consul."
 
 ### 🧪 Un arrêt propre
 
-Dans le terminal du second `pricing` (port 28713), faites Ctrl+C. Dans l'interface de Consul, `pricing` repasse à **1 instance** aussitôt : l'exemplaire s'est désinscrit avant de s'arrêter. Relancez la boucle de quatre courses : toutes sont créées, et seul le terminal de `pricing` 28712 affiche des estimations.
+Dans le terminal du second `pricing` (port 28713), faites Ctrl+C. Dans l'interface de Consul, `pricing` repasse à **1 instance** aussitôt : l'exemplaire s'est désinscrit avant de s'arrêter. Demandez de nouveau quatre courses par Kong :
+
+```exec
+for i in 1 2 3 4; do curl -s -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}'; echo; done
+```
+
+Les quatre courses sont créées, et seul le terminal de `pricing` 28712 affiche de nouvelles lignes `estimation de 4 km…`.
 
 ### 🧪 Un arrêt brutal
 
-Un programme ne s'arrête pas toujours proprement : une panne, une machine qui tombe. Relancez le second exemplaire (`PRICING_PORT=28713 npx nest start pricing --watch`, dans son terminal), attendez qu'il soit inscrit, puis **tuez-le** sans lui laisser le temps de se désinscrire :
+Un programme ne s'arrête pas toujours proprement : une panne, une machine qui tombe. Relancez le second exemplaire (`PRICING_PORT=28713 npx nest start pricing --watch`, dans le terminal où il tournait), attendez qu'il soit inscrit, puis **tuez-le** sans lui laisser le temps de se désinscrire :
 
 ```exec
 kill -9 $(lsof -ti tcp:28713 -sTCP:LISTEN)
@@ -483,7 +489,7 @@ for i in $(seq 1 15); do curl -s -o /dev/null -w '%{http_code} ' -X POST http://
 
 Dans le terminal de ce second `pricing`, la CLI de Nest signale que l'application s'est arrêtée, mais elle surveille toujours vos fichiers et la relancerait au prochain changement : faites-y Ctrl+C.
 
-Les premières secondes, une demande sur deux répond `503` : Consul donne encore l'exemplaire tué, qui n'envoie plus de signal de vie mais dont le TTL de 10 secondes n'a pas expiré, et `rides` l'appelle (`pricing est injoignable (ECONNREFUSED)`). Puis il n'y a plus que des `201` : sans signal depuis 10 secondes, l'exemplaire est passé **critique**, et `resolve` ne le renvoie plus.
+Les premières secondes, une demande sur deux répond `503` : Consul donne encore l'exemplaire tué, qui n'envoie plus de signal de vie mais dont le TTL de 10 secondes n'a pas expiré, et `rides` l'appelle (`pricing est injoignable (ECONNREFUSED)`). Puis il n'y a plus que des `201` : sans signal depuis 10 secondes, l'exemplaire est passé **critique**, et Consul ne le donne plus à `rides`.
 
 ```gallery
 - src: assets/04-consul-critical.png
@@ -508,7 +514,7 @@ echo "Seul pricing-28712 est donné par Consul, et les courses passent."
 
 <!-- goal: configure -->
 
-`pricing` est inscrit, `rides` ne l'est pas encore : personne ne le cherche aujourd'hui, mais la gateway pourrait le trouver de la même manière. Ici, c'est à vous : il s'agit de **remplir des valeurs**, le reste est donné.
+`pricing` est inscrit, `rides` ne l'est pas encore : personne ne le cherche aujourd'hui, mais la gateway pourrait trouver `rides` de la même manière. Ici, c'est à vous : il s'agit de **remplir des valeurs**, le reste est donné.
 
 🚧 **À compléter** : remplacez `apps/rides/src/main.ts` par le code ci-dessous, et remplacez les trois `____` de l'appel à `register` :
 
@@ -529,8 +535,8 @@ const app = await NestFactory.createMicroservice<MicroserviceOptions>(RidesModul
 await app.listen();
 
 const deregister = await register('____', ____, ____);
-// Ctrl+C : se désinscrire de Consul avant de s'arrêter. Le signal arrive deux fois (du terminal, puis relayé par la
-// CLI Nest) : on ne s'arrête qu'une fois.
+// Ctrl+C : se désinscrire de Consul avant de s'arrêter. Le signal d'arrêt arrive deux fois (du terminal, puis relayé
+// par la CLI Nest) : on ne s'arrête qu'une fois.
 let stopping = false;
 const stop = async () => {
   if (stopping) return;
@@ -569,8 +575,8 @@ const app = await NestFactory.createMicroservice<MicroserviceOptions>(RidesModul
 await app.listen();
 
 const deregister = await register('rides', host, port);
-// Ctrl+C : se désinscrire de Consul avant de s'arrêter. Le signal arrive deux fois (du terminal, puis relayé par la
-// CLI Nest) : on ne s'arrête qu'une fois.
+// Ctrl+C : se désinscrire de Consul avant de s'arrêter. Le signal d'arrêt arrive deux fois (du terminal, puis relayé
+// par la CLI Nest) : on ne s'arrête qu'une fois.
 let stopping = false;
 const stop = async () => {
   if (stopping) return;
