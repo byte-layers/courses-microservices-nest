@@ -1,11 +1,11 @@
 ---
-title: "06 - Savoir qui appelle : un jeton par utilisateur, vérifié à la porte avec Keycloak"
+title: "06 - Savoir qui appelle : des jetons Keycloak, vérifiés par Kong et la gateway"
 description: "Ajouter Keycloak, faire vérifier par Kong la signature des jetons, et par la gateway le rôle de l'utilisateur : 401 sans jeton valide, 403 sans le bon rôle."
 ---
 
 Depuis l'étape 03, Kong laisse entrer une **application** qui présente sa clé : `passenger-app-key`, l'appli passager. Mais derrière une même appli, il y a des milliers d'utilisateurs, et Hopla ne sait pas **lequel** appelle : n'importe qui avec l'appli peut terminer une course, ce qui revient au chauffeur.
 
-Il faut **authentifier l'utilisateur** : savoir qui il est, et ce qu'il a le droit de faire. On confie ce travail à un **fournisseur d'identité**, ici **Keycloak** : il garde les comptes et les mots de passe, et à la connexion il remet à l'utilisateur un **jeton** (*JWT*, *JSON Web Token*). Le jeton dit qui est l'utilisateur et quels **rôles** il a ; Keycloak le **signe** avec sa clé privée, et quiconque a la clé publique peut vérifier qu'il n'a pas été modifié.
+Il faut **authentifier** l'utilisateur, savoir qui il est, puis l'**autoriser** ou non, selon ce qu'il a le droit de faire. On confie l'authentification à un **fournisseur d'identité**, ici **Keycloak** : il garde les comptes et les mots de passe, et à la connexion il remet à l'utilisateur un **jeton** (*JWT*, *JSON Web Token*). Le jeton dit qui est l'utilisateur et quels **rôles** il a ; Keycloak le **signe** avec sa clé privée, et quiconque a la clé publique peut vérifier qu'il n'a pas été modifié.
 
 ```mermaid
 flowchart LR
@@ -26,9 +26,10 @@ Vous partez de votre projet de fin d'étape 05, l'application lancée par `docke
 
 <!-- goal: run -->
 
-Keycloak range ses comptes dans un **realm** : un espace isolé, avec ses utilisateurs, ses rôles et ses applications clientes. Celui de Hopla est fourni, prêt à importer. Copiez-le depuis le dépôt du cours :
+Keycloak range ses comptes dans un **realm** : un espace isolé, avec ses utilisateurs, ses rôles et ses applications clientes. Celui de Hopla est fourni, prêt à importer, dans le dépôt du lab. Le bloc suivant clone ce dépôt dans `~/byte-layers/microservices/course`, ou le met à jour si vous l'avez déjà cloné pour rattraper une étape, puis copie le realm dans votre projet :
 
 ```exec
+if [ -e ~/byte-layers/microservices/course/.git ]; then git -C ~/byte-layers/microservices/course pull -q; else git clone -q https://github.com/byte-layers/courses-microservices-nest ~/byte-layers/microservices/course; fi
 cd ~/byte-layers/microservices/hopla && mkdir -p ops/keycloak && cp ~/byte-layers/microservices/course/kit/solutions/06/ops/keycloak/realm.json ops/keycloak/
 ```
 
@@ -104,14 +105,14 @@ Le jeton est une longue chaîne en trois parties séparées par des points : un 
 
 | Champ | Ce qu'il dit |
 |---|---|
-| `iss` | l'émetteur : `http://localhost:28760/realms/hopla`, l'adresse de `KC_HOSTNAME` |
+| `iss` | l'émetteur (*issuer*) : `http://localhost:28760/realms/hopla`, l'adresse publique de Keycloak, fixée par la variable `KC_HOSTNAME` de `compose.yaml` |
 | `preferred_username` | l'utilisateur : `alice` |
 | `realm_access.roles` | ses rôles : `[ 'passenger' ]` |
 | `iat`, `exp` | l'heure d'émission et l'heure d'expiration, en secondes : le jeton vaut 5 minutes |
 
 Lisible ne veut pas dire modifiable : la **signature** couvre l'en-tête et le contenu. Changer un seul caractère du contenu rend la signature fausse, et seul Keycloak, qui a la clé privée, peut en calculer une juste.
 
-> 💡 **Le jeton expire après 5 minutes.** Chaque bloc de la suite en redemande un.
+> 💡 **Le jeton expire après 5 minutes.** Chaque bloc de la suite demande lui-même un jeton neuf à Keycloak. Une durée courte a une raison : un jeton signé reste valable jusqu'à son expiration, même si le compte est désactivé entre-temps, car personne ne redemande à Keycloak s'il est encore bon.
 
 ```verify
 r=$(curl -s -X POST http://127.0.0.1:28760/realms/hopla/protocol/openid-connect/token -d grant_type=password -d client_id=hopla-app -d username=alice -d password=alice)
@@ -125,7 +126,7 @@ echo "Keycloak délivre un jeton à alice."
 
 <!-- goal: secure, configure -->
 
-Kong doit refuser une requête sans jeton valide. Son plugin **`jwt`** vérifie la signature et l'expiration ; il lui faut la **clé publique** de Keycloak, et de quoi reconnaître l'émetteur. Dans `ops/kong/kong.yml`, ajoutez le plugin sous celui de `key-auth`, dans `plugins:` du service `hopla-gateway` :
+Kong doit refuser une requête sans jeton valide. Son plugin **`jwt`** vérifie la signature et l'expiration ; il lui faut la **clé publique** de Keycloak, et de quoi reconnaître l'émetteur. Dans `ops/kong/kong.yml`, ajoutez le plugin juste après le plugin `key-auth`, dans `plugins:` du service `hopla-gateway` :
 
 ```yaml
       - name: jwt
@@ -135,7 +136,7 @@ Kong doit refuser une requête sans jeton valide. Son plugin **`jwt`** vérifie 
             - exp
 ```
 
-Puis, à la fin du fichier, dans `consumers:`, un consumer pour Keycloak :
+Puis, à la fin du fichier, dans `consumers:`, un consumer qui représente l'émetteur des jetons, Keycloak : Kong y range sa clé publique.
 
 ```yaml
   - username: keycloak-hopla
@@ -150,21 +151,38 @@ Puis, à la fin du fichier, dans `consumers:`, un consumer pour Keycloak :
 
 | Élément | Rôle |
 |---|---|
-| `key_claim_name: iss` | chercher, dans le jeton, le champ `iss` : sa valeur désigne la clé qui doit avoir signé |
+| `key_claim_name: iss` | chercher, dans le jeton, le champ `iss` (*issuer*, l'émetteur) : sa valeur désigne la clé qui doit avoir signé |
 | `claims_to_verify: [exp]` | refuser un jeton expiré |
 | `key`, dans `jwt_secrets` | la valeur attendue dans `iss` : l'émetteur de Keycloak |
 | `algorithm: RS256` | une signature RSA : vérifiée avec la clé publique |
 | `rsa_public_key` | la clé publique de Keycloak, entre ses deux lignes d'en-tête |
 
-🚧 **À compléter** : remplacez `____` par la clé publique du realm. Keycloak la publie à l'adresse du realm, dans le champ `public_key` :
-
-```exec
-curl -s http://127.0.0.1:28760/realms/hopla | node -e "process.stdin.on('data', (d) => console.log(JSON.parse(d).public_key))"
-```
+🚧 **À compléter** : remplacez `____` par la clé publique du realm. Keycloak la publie en JSON à l'adresse du realm, http://127.0.0.1:28760/realms/hopla : à vous de la lire.
 
 ```hint
-La clé tient sur une seule ligne : collez-la à la place de `____`, avec la même indentation que les lignes `-----BEGIN…` et `-----END…`. Le texte qui suit `rsa_public_key: |` est un bloc YAML : chaque ligne garde les espaces du début.
+Le champ s'appelle `public_key`. Pour n'afficher que lui : `curl -s http://127.0.0.1:28760/realms/hopla | node -e "process.stdin.on('data', (d) => console.log(JSON.parse(d).public_key))"`. La clé tient sur une seule ligne : collez-la à la place de `____`, avec la même indentation que les lignes `-----BEGIN…` et `-----END…`. Le texte qui suit `rsa_public_key: |` est un bloc YAML : chaque ligne garde les espaces du début.
 ```
+
+````solution
+`ops/kong/kong.yml`, le consumer complet (la clé du realm de Hopla, fixée dans `realm.json`) :
+
+```yaml
+  - username: keycloak-hopla
+    jwt_secrets:
+      - key: http://localhost:28760/realms/hopla
+        algorithm: RS256
+        rsa_public_key: |
+          -----BEGIN PUBLIC KEY-----
+          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvJ4Mv75q1kKDXoEr4bOG
+          gwnX7E1OzJoL/bhlmzfPlPA9Y4WytAdmnwefXtUF/UskGfqoQJPj2fpBsDEPOma2
+          uL9B6dFiSJdV63Ispm0MV4tcX7h0vWGTrtrIpOxhh3+WWPIz2xw8iQGe4oE3EeMg
+          KjrfhjTYddzo7wrl4JR6LppB+ZOGGO1fe6UKdKXiLEhHSApEwvXzm7fvEXK63hZ/
+          oDivVsnD0WJP8A8hy8gfF4ev9OsTQi2WhBw3DA2iWblB/UB/XIfsojVOKNuGPz96
+          X/J1DgYsEOwQn9fiO5G2IYrkB7DVKoBeIFGtCoJ1PG6Zlh4Cc+9WNemLEMD0PwLR
+          BwIDAQAB
+          -----END PUBLIC KEY-----
+```
+````
 
 Kong lit `kong.yml` au démarrage : redémarrez-le, puis attendez qu'il réponde de nouveau, quelques secondes.
 
@@ -172,7 +190,7 @@ Kong lit `kong.yml` au démarrage : redémarrez-le, puis attendez qu'il réponde
 cd ~/byte-layers/microservices/hopla && docker compose restart kong && until curl -s -o /dev/null http://127.0.0.1:28740; do sleep 1; done && echo "Kong répond"
 ```
 
-🧪 Demandez une course comme à l'étape 05, avec la clé de l'appli mais **sans jeton** :
+🧪 Demandez une course avec la clé de l'appli passager, mais **sans jeton** :
 
 ```exec
 curl -s -w ' %{http_code}\n' -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}'
@@ -224,9 +242,9 @@ echo "Kong refuse les requêtes sans jeton et accepte celles d'alice."
 
 ## 06.4 - Faire vérifier le rôle par la gateway
 
-<!-- goal: secure, implement -->
+<!-- goal: secure -->
 
-Kong sait que le jeton est authentique, pas ce que la route demande : c'est la gateway qui connaît ses routes. Une course se demande en passager, se termine en chauffeur. Dans Nest, ce contrôle est un **garde** (*guard*) : une classe que Nest appelle avant la méthode du contrôleur, et qui laisse passer ou lève une exception.
+Un jeton valide ne suffit pas : terminer une course est réservé aux chauffeurs, la demander aux passagers. Kong vérifie que le jeton est authentique ; la règle « quel rôle pour quelle route » appartient à la gateway, qui définit les routes. Dans Nest, ce contrôle est un **garde** (*guard*) : une classe que Nest appelle avant la méthode du contrôleur, et qui laisse passer ou lève une exception.
 
 Le bloc suivant écrit le garde `RolesGuard` et le décorateur `@Roles`, puis les pose sur le contrôleur de la gateway :
 
@@ -306,7 +324,7 @@ EOF
 | `SetMetadata('roles', roles)` | attacher à une méthode la liste des rôles permis ; `@Roles('driver')` est un raccourci |
 | `Reflector` | relire, dans le garde, la liste attachée à la méthode appelée |
 | `headers.authorization` | l'en-tête `Authorization: Bearer <jeton>` que Kong a laissé passer |
-| `Buffer.from(payload, 'base64url')` | décoder le contenu du jeton, comme en 06.2 |
+| `Buffer.from(payload, 'base64url')` | décoder le contenu du jeton, encodé en base64url |
 | `ForbiddenException` | répondre **403** : on sait qui vous êtes, ce n'est pas pour vous |
 | `@UseGuards(RolesGuard)` | appliquer le garde à toutes les routes du contrôleur |
 
@@ -323,6 +341,20 @@ A=$(curl -s -X POST http://127.0.0.1:28760/realms/hopla/protocol/openid-connect/
 ```
 
 Pour `alice`, `403` : « rôle requis : driver ; rôles du jeton : passenger ». Le jeton est valide, Kong l'a laissé passer ; la gateway refuse. Pour `bob`, `201`, et la course est `completed`.
+
+🧪 La règle est dans le code de la gateway, pas dans Kong ni dans Keycloak : changez-la. Le bloc suivant autorise aussi les passagers à terminer une course (`@Roles('passenger', 'driver')` sur la route `complete`), en gardant une copie du contrôleur, reconstruit la gateway, puis rejoue la tentative d'`alice` :
+
+```exec
+cd ~/byte-layers/microservices/hopla && sed -i.orig "s/@Roles('driver')/@Roles('passenger', 'driver')/" apps/gateway/src/rides.controller.ts && docker compose up -d --build --wait gateway && A=$(curl -s -X POST http://127.0.0.1:28760/realms/hopla/protocol/openid-connect/token -d grant_type=password -d client_id=hopla-app -d username=alice -d password=alice | node -e "process.stdin.on('data', (d) => process.stdout.write(JSON.parse(d).access_token))"); id=$(curl -s -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H "authorization: Bearer $A" -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).id'); curl -s -w ' %{http_code}\n' -X POST http://127.0.0.1:28740/rides/$id/complete -H 'apikey: passenger-app-key' -H "authorization: Bearer $A"
+```
+
+`201` : `alice` termine sa course, sans nouveau jeton ni changement dans Keycloak. Remettez la règle d'origine depuis la copie, et reconstruisez :
+
+```exec
+cd ~/byte-layers/microservices/hopla && mv apps/gateway/src/rides.controller.ts.orig apps/gateway/src/rides.controller.ts && docker compose up -d --build --wait gateway && A=$(curl -s -X POST http://127.0.0.1:28760/realms/hopla/protocol/openid-connect/token -d grant_type=password -d client_id=hopla-app -d username=alice -d password=alice | node -e "process.stdin.on('data', (d) => process.stdout.write(JSON.parse(d).access_token))"); id=$(curl -s -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H "authorization: Bearer $A" -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).id'); curl -s -w ' %{http_code}\n' -X POST http://127.0.0.1:28740/rides/$id/complete -H 'apikey: passenger-app-key' -H "authorization: Bearer $A"
+```
+
+De nouveau `403`.
 
 ```verify
 A=$(curl -s -X POST http://127.0.0.1:28760/realms/hopla/protocol/openid-connect/token -d grant_type=password -d client_id=hopla-app -d username=alice -d password=alice | node -e "process.stdin.on('data', (d) => process.stdout.write(JSON.parse(d).access_token))"); B=$(curl -s -X POST http://127.0.0.1:28760/realms/hopla/protocol/openid-connect/token -d grant_type=password -d client_id=hopla-app -d username=bob -d password=bob | node -e "process.stdin.on('data', (d) => process.stdout.write(JSON.parse(d).access_token))")
@@ -341,17 +373,17 @@ echo "Le passager demande, le chauffeur termine."
 
 <!-- goal: observe -->
 
-Le contenu du jeton est lisible : `alice` peut-elle s'y écrire le rôle `driver` ? Le bloc suivant prend son jeton, remplace ses rôles par `driver` dans le contenu, garde la signature d'origine, et essaie de terminer une course (l'identifiant `x` suffit : on regarde qui refuse) :
+Le contenu du jeton est lisible : `alice` peut-elle le modifier pour se donner le rôle `driver` ? Le bloc suivant prend son jeton, remplace ses rôles par `driver` dans le contenu, garde la signature d'origine, et essaie de terminer une course. `x` est un faux identifiant de course : on regarde seulement si la requête est refusée avant d'aller plus loin.
 
 ```exec
 A=$(curl -s -X POST http://127.0.0.1:28760/realms/hopla/protocol/openid-connect/token -d grant_type=password -d client_id=hopla-app -d username=alice -d password=alice | node -e "process.stdin.on('data', (d) => process.stdout.write(JSON.parse(d).access_token))"); F=$(echo "$A" | node -e "process.stdin.on('data', (d) => { const [h, p, s] = String(d).trim().split('.'); const c = JSON.parse(Buffer.from(p, 'base64url')); c.realm_access.roles = ['driver']; console.log([h, Buffer.from(JSON.stringify(c)).toString('base64url'), s].join('.')); })"); curl -s -w ' %{http_code}\n' -X POST http://127.0.0.1:28740/rides/x/complete -H 'apikey: passenger-app-key' -H "authorization: Bearer $F"
 ```
 
-`401` « Invalid signature » : le contenu a changé, la signature ne correspond plus. Kong l'a vu avant la gateway.
+`401` « Invalid signature » : le contenu a changé, la signature ne correspond plus. Kong, qui vérifie chaque jeton avant de transmettre la requête à la gateway, a vu la modification.
 
-> ⚖️ **La gateway lit le jeton sans vérifier sa signature.** Elle fait confiance à Kong, et elle peut : depuis l'étape 05, la gateway n'est joignable que par Kong, dans le réseau Compose. Si un service est joignable par un autre chemin, il doit vérifier lui-même la signature, avec la clé publique que Keycloak publie (bibliothèques `jose` ou `passport-jwt`). Les deux se combinent : la porte refuse tôt, chaque service vérifie ce qui le concerne.
+> ⚖️ **La gateway lit le jeton sans vérifier sa signature.** Elle fait confiance à Kong : depuis l'étape 05, la gateway n'est publiée sur aucun port de votre machine, et seul Kong l'appelle. Mais tout conteneur du réseau Compose pourrait la joindre, et lui envoyer un jeton forgé. En production, chaque service vérifie aussi la signature, avec la clé publique que Keycloak publie (bibliothèques Node.js `jose` ou `passport-jwt`), ou le réseau est cloisonné pour que seul Kong joigne la gateway. La vérification à la porte et celle de chaque service se combinent : la porte refuse tôt, chaque service vérifie ce qui le concerne.
 
-> 💡 **OpenID Connect.** Keycloak parle **OpenID Connect**, le protocole standard de connexion : l'adresse des jetons en fait partie. Une vraie appli n'envoie pas le mot de passe à elle-même : elle redirige l'utilisateur vers la page de connexion de Keycloak (*authorization code flow*). Le plugin d'OpenID Connect de Kong, qui ferait cette redirection, est réservé à l'offre payante ; le plugin `jwt` utilisé ici est libre.
+> 💡 **OpenID Connect.** Keycloak parle **OpenID Connect**, le protocole standard de connexion : l'adresse des jetons en fait partie. Une vraie appli ne voit jamais le mot de passe : elle redirige l'utilisateur vers la page de connexion de Keycloak, qui la rappelle ensuite avec un code à échanger contre le jeton (le flux *authorization code*). Le plugin d'OpenID Connect de Kong, qui ferait cette redirection, est réservé à l'offre payante ; le plugin `jwt` utilisé ici est libre.
 
 ```verify
 A=$(curl -s -X POST http://127.0.0.1:28760/realms/hopla/protocol/openid-connect/token -d grant_type=password -d client_id=hopla-app -d username=alice -d password=alice | node -e "process.stdin.on('data', (d) => process.stdout.write(JSON.parse(d).access_token))"); F=$(echo "$A" | node -e "process.stdin.on('data', (d) => { const [h, p, s] = String(d).trim().split('.'); const c = JSON.parse(Buffer.from(p, 'base64url')); c.realm_access.roles = ['driver']; console.log([h, Buffer.from(JSON.stringify(c)).toString('base64url'), s].join('.')); })")
