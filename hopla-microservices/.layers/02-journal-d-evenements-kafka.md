@@ -712,4 +712,4 @@ Kafka peut rester lancé : `docker compose stop` l'arrête, `docker compose up -
 - Un nouveau groupe commence à la fin du topic, sauf avec `fromBeginning` ; on peut aussi **ramener sa position au début** pour rejouer l'historique, dans la limite de la rétention.
 - Une **file** convient à une commande, un travail à distribuer ; un **journal** à un événement, un fait que d'autres liront, même plus tard.
 
-L'étape suivante, à venir, met une seule porte d'entrée devant Hopla : une passerelle d'API, Kong, avec des clés et des quotas par client.
+L'étape suivante met une seule porte d'entrée devant Hopla : une passerelle d'entrée, Kong, avec une clé et un quota par application cliente.

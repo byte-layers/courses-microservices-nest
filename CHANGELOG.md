@@ -2,6 +2,13 @@
 
 Un tag = une version publiée sur byte-layers.com.
 
+## hopla-microservices/v7 — 2026-12-14
+
+- Étape 03 publiée : une passerelle d'entrée, Kong 3.9.5 en mode déclaratif (sans base), devant la gateway Nest. Étape donnée (`given`) : clé par application (`key-auth`, 401), quota par consumer (`rate-limiting`, 429, 🧪 quota 5 → 2), Kong Manager en lecture (🧪 création refusée sans base), puis l'appli chauffeur à compléter (`fill-in`).
+- Contrat du lab (Boris, 2026-12-13) : verbe `secure`, `exercise: write` avec 03-04 données, `source` en `inspire`, 08 hors objectif.
+- `kit/solutions/03`, `kit/tools/replay-03.py` (rejeu entier vert, Docker Desktop macOS, Node 24.18), `kit/tools/captures-03.cjs` (5 captures de Kong Manager prises pendant le rejeu). Linux sans Docker Desktop et Windows non testés.
+- Test théâtre (5 sections, tri noté, second passage) et relecture notée (grille v9) : 77/100, corrections appliquées.
+
 ## hopla-microservices/v6 — 2026-11-29
 
 Les points non bloquants de la relecture de la v5 :
