@@ -662,4 +662,4 @@ Pour arrêter l'application : `docker compose stop` ; pour la relancer : `docker
 - Dans le réseau Compose, chaque service est joignable **par son nom** : le **DNS de Docker** fait la découverte, **côté serveur**, sans registre ni code.
 - `--scale` ajoute des exemplaires que le DNS trouve ; mais une connexion TCP gardée ouverte envoie tout au même : **trouver n'est pas répartir**.
 
-L'étape suivante, à venir, fait savoir **qui** appelle : un jeton par utilisateur, vérifié à la porte, avec Keycloak.
+L'étape suivante fait savoir **qui** appelle : un jeton par utilisateur, vérifié à la porte, avec Keycloak.

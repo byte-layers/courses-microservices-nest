@@ -7,7 +7,7 @@ tags:
   - microservices
   - typescript
 difficulty: intermediate
-duration: 480  # étapes 00 à 05 pour l'instant
+duration: 540  # étapes 00 à 06 pour l'instant
 introTitle: "Le lab"
 requires: "0.13.0"
 options:
@@ -46,7 +46,7 @@ Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code v
 | 03 | Une seule porte d'entrée : passerelle d'entrée, clés et quotas par application cliente (Kong) | disponible |
 | 04 | Trouver un service sans adresse écrite en dur : un registre (Consul) | disponible |
 | 05 | Tout en conteneurs : Compose trouve les services par leur nom | disponible |
-| 06 | Savoir qui appelle : jetons et vérification à la porte (Keycloak) | à venir |
+| 06 | Savoir qui appelle : des jetons Keycloak, vérifiés par Kong et la gateway | disponible |
 | 07 | Une base par service, choisie selon son besoin (PostgreSQL, MongoDB) | à venir |
 | 08 | Facultatif : déployer sur un orchestrateur (Docker Swarm) | à venir |
 
@@ -59,7 +59,7 @@ Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code v
 - **Docker** à partir de l'étape 01 ;
 - un éditeur de code, par exemple VS Code.
 
-Les fichiers du lab vivent dans `~/byte-layers/microservices` : votre projet dans `hopla`, et le dépôt du lab, si vous le clonez pour rattraper une étape, dans `course`. Pour tout effacer à la fin : `docker compose down -v` dans `hopla` (les conteneurs et leurs volumes vivent hors du dossier), puis supprimez le dossier ; aucune étape ne le fait à votre place.
+Les fichiers du lab vivent dans `~/byte-layers/microservices` : votre projet dans `hopla`, et le dépôt du lab dans `course` (cloné à l'étape 06, ou plus tôt si vous rattrapez une étape). Pour tout effacer à la fin : `docker compose down -v` dans `hopla` (les conteneurs et leurs volumes vivent hors du dossier), puis supprimez le dossier ; aucune étape ne le fait à votre place.
 
 **Sous Windows**, tapez les commandes dans le terminal **Git Bash**, livré avec Git.
 

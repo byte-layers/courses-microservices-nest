@@ -2,6 +2,12 @@
 
 Un tag = une version publiée sur byte-layers.com.
 
+## hopla-microservices/v10 — 2026-12-14
+
+- Étape 06 publiée : savoir qui appelle. Keycloak 26.8.2 (realm `hopla` importé, clé RSA fixe, rôles `passenger`/`driver`, alice et bob), jeton JWT lu puis vérifié par Kong (plugin `jwt` à côté de `key-auth`, clé publique à recopier : `fill-in`), rôle vérifié par un garde Nest dans la gateway ; 🧪 401 sans jeton, 403 avec le mauvais rôle, règle `@Roles` changée à la main puis remise, jeton modifié refusé (« Invalid signature »). Le dépôt du lab est cloné en 06.1 (pour `realm.json`) ; `tools/complete-rides.sh` présente les jetons d'alice et bob.
+- `kit/solutions/06`, `kit/tools/replay-06.py` (rejeu entier vert, Docker Desktop macOS). Linux et Windows non testés.
+- Test théâtre (6 sections, second passage) ; relecture notée (grille v9) : 60/100 au premier tour, 88/100 après corrections.
+
 ## hopla-microservices/v9 — 2026-12-14
 
 - Étape 05 publiée : tout en conteneurs. Un Dockerfile de référence pour `pricing` (deux étapes, `npm ci --omit=dev`, `USER node`), puis un seul Dockerfile pour tous les services (`ARG APP`, à écrire) ; Compose écrit par l'apprenant pour `pricing`, `rides`, `gateway` (healthchecks TCP, `depends_on` avec condition), Kafka sans port publié, `kafka-init`, Kong seul ouvert ; 🧪 `--scale pricing=3` : le DNS donne trois adresses, une connexion TCP gardée sert un seul exemplaire (« trouver n'est pas répartir »). La bibliothèque `@hopla/registry` est retirée ; `tools/complete-rides.sh` passe par Kong.
