@@ -59,7 +59,7 @@ Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code v
 - **Docker** à partir de l'étape 01 ;
 - un éditeur de code, par exemple VS Code.
 
-Les fichiers du lab vivent dans `~/byte-layers/microservices` : votre projet dans `hopla`, et le dépôt du lab, si vous le clonez pour rattraper une étape, dans `course`. Pour tout effacer à la fin : `docker compose down -v` dans `hopla` (les conteneurs et leurs volumes vivent hors du dossier), puis supprimez le dossier ; aucune étape ne le fait à votre place.
+Les fichiers du lab vivent dans `~/byte-layers/microservices` : votre projet dans `hopla`, et le dépôt du lab dans `course` (cloné à l'étape 06, ou plus tôt si vous rattrapez une étape). Pour tout effacer à la fin : `docker compose down -v` dans `hopla` (les conteneurs et leurs volumes vivent hors du dossier), puis supprimez le dossier ; aucune étape ne le fait à votre place.
 
 **Sous Windows**, tapez les commandes dans le terminal **Git Bash**, livré avec Git.
 

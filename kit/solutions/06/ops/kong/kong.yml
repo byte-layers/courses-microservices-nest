@@ -50,11 +50,5 @@ consumers:
         algorithm: RS256
         rsa_public_key: |
           -----BEGIN PUBLIC KEY-----
-          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvJ4Mv75q1kKDXoEr4bOG
-          gwnX7E1OzJoL/bhlmzfPlPA9Y4WytAdmnwefXtUF/UskGfqoQJPj2fpBsDEPOma2
-          uL9B6dFiSJdV63Ispm0MV4tcX7h0vWGTrtrIpOxhh3+WWPIz2xw8iQGe4oE3EeMg
-          KjrfhjTYddzo7wrl4JR6LppB+ZOGGO1fe6UKdKXiLEhHSApEwvXzm7fvEXK63hZ/
-          oDivVsnD0WJP8A8hy8gfF4ev9OsTQi2WhBw3DA2iWblB/UB/XIfsojVOKNuGPz96
-          X/J1DgYsEOwQn9fiO5G2IYrkB7DVKoBeIFGtCoJ1PG6Zlh4Cc+9WNemLEMD0PwLR
-          BwIDAQAB
+          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvJ4Mv75q1kKDXoEr4bOGgwnX7E1OzJoL/bhlmzfPlPA9Y4WytAdmnwefXtUF/UskGfqoQJPj2fpBsDEPOma2uL9B6dFiSJdV63Ispm0MV4tcX7h0vWGTrtrIpOxhh3+WWPIz2xw8iQGe4oE3EeMgKjrfhjTYddzo7wrl4JR6LppB+ZOGGO1fe6UKdKXiLEhHSApEwvXzm7fvEXK63hZ/oDivVsnD0WJP8A8hy8gfF4ev9OsTQi2WhBw3DA2iWblB/UB/XIfsojVOKNuGPz96X/J1DgYsEOwQn9fiO5G2IYrkB7DVKoBeIFGtCoJ1PG6Zlh4Cc+9WNemLEMD0PwLRBwIDAQAB
           -----END PUBLIC KEY-----
