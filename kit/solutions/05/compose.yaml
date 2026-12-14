@@ -40,7 +40,6 @@ services:
       args:
         APP: pricing
     environment:
-      KAFKA_BROKERS: kafka:9094
       PRICING_HOST: 0.0.0.0
     healthcheck:
       test: ["CMD", "node", "-e", "require('net').connect(28712, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
@@ -72,7 +71,6 @@ services:
       args:
         APP: gateway
     environment:
-      KAFKA_BROKERS: kafka:9094
       GATEWAY_HOST: 0.0.0.0
       RIDES_HOST: rides
     healthcheck:

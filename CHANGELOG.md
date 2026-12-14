@@ -2,6 +2,12 @@
 
 Un tag = une version publiée sur byte-layers.com.
 
+## hopla-microservices/v9 — 2026-12-14
+
+- Étape 05 publiée : tout en conteneurs. Un Dockerfile de référence pour `pricing` (deux étapes, `npm ci --omit=dev`, `USER node`), puis un seul Dockerfile pour tous les services (`ARG APP`, à écrire) ; Compose écrit par l'apprenant pour `pricing`, `rides`, `gateway` (healthchecks TCP, `depends_on` avec condition), Kafka sans port publié, `kafka-init`, Kong seul ouvert ; 🧪 `--scale pricing=3` : le DNS donne trois adresses, une connexion TCP gardée sert un seul exemplaire (« trouver n'est pas répartir »). La bibliothèque `@hopla/registry` est retirée ; `tools/complete-rides.sh` passe par Kong.
+- `kit/solutions/05`, `kit/tools/replay-05.py` (rejeu entier vert, Docker Desktop macOS, Node 24.18). Linux et Windows non testés.
+- Test théâtre (6 sections, second passage) et relecture notée (grille v9) : 73,7/100, corrections appliquées.
+
 ## hopla-microservices/v8 — 2026-12-14
 
 - Étape 04 publiée : découverte de services avec Consul 2.1.1 (mode dev, port 28750). Étape donnée (`given`) : bibliothèque `@hopla/registry` (inscription, health check TTL de 10 s, recherche `?passing`), deux exemplaires de `pricing`, `rides` qui choisit à tour de rôle ; 🧪 arrêt propre (désinscription immédiate) et arrêt brutal (`kill -9` : 503 une fois sur deux pendant le TTL, puis critique) ; `rides` à inscrire (`fill-in`).

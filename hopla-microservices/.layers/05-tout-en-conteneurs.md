@@ -1,11 +1,11 @@
 ---
-title: "05 - Tout en conteneurs : la plateforme trouve les services"
+title: "05 - Tout en conteneurs : Compose trouve les services par leur nom"
 description: "Construire une image par service avec un seul Dockerfile, décrire toute l'application dans Compose, et voir le DNS de Docker remplacer le registre : la découverte de services passe côté serveur."
 ---
 
-Jusqu'ici, les services de Hopla tournent sur votre machine, chacun dans son terminal, et seuls les outils tiers (Kafka, Kong, Consul) sont dans des conteneurs. En production, on ne lance pas six terminaux : chaque service est une **image** Docker, et une plateforme démarre les conteneurs, les relance, en ajoute.
+Jusqu'ici, les services de Hopla tournent sur votre machine, chacun dans son terminal, et seuls les outils tiers (Kafka, Kong, Consul) sont dans des conteneurs. En production, on ne lance pas six terminaux : chaque service est une **image** Docker, et une plateforme d'exécution de conteneurs démarre les conteneurs, les relance, en ajoute : ici **Docker Compose**, en production un orchestrateur comme Swarm ou Kubernetes.
 
-Cette plateforme fait aussi la **découverte de services**. Dans un réseau Compose, chaque service est joignable **par son nom** : `rides` appelle `pricing` à l'adresse `pricing`, et le **DNS de Docker** donne l'adresse du conteneur, ou de chaque exemplaire s'il y en a plusieurs. C'est la découverte **côté serveur** : le code de `rides` n'interroge plus de registre, et Consul n'a plus de raison d'être.
+Cette plateforme fait aussi la **découverte de services**. Dans un réseau Compose, chaque service est joignable **par son nom** : `rides` appelle `pricing` à l'adresse `pricing`, et le **DNS de Docker** donne l'adresse du conteneur, ou de chaque exemplaire s'il y en a plusieurs. C'est la plateforme, et non plus chaque service, qui tient la liste des exemplaires : le code de `rides` n'interroge plus de registre, et Consul n'a plus de raison d'être. On parle de découverte **côté serveur** : sur Swarm ou Kubernetes, une seule adresse IP virtuelle, placée devant tous les exemplaires, choisit en plus l'exemplaire à chaque connexion ; Compose, lui, ne donne que les adresses des exemplaires, et on verra en 05.5 ce que ce manque change.
 
 ```mermaid
 flowchart LR
@@ -25,15 +25,13 @@ Vous partez de votre projet de fin d'étape 04. Pour repartir de l'état fourni 
 
 ## 05.1 - Préparer le code pour les conteneurs
 
-<!-- goal: configure -->
-
-Cette section prépare le projet. Les services vont tourner dans des conteneurs, Compose les lancera : arrêtez ceux qui tournent sur votre machine (Ctrl+C dans chaque terminal de `pricing`, `rides` et `gateway`), puis les conteneurs de l'étape 04 :
+Cette section prépare le projet : tout y est fourni. Les services vont tourner dans des conteneurs, Compose les lancera : arrêtez ceux qui tournent sur votre machine (Ctrl+C dans chaque terminal de `pricing`, `rides` et `gateway`), puis arrêtez les conteneurs de l'étape 04 :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && docker compose down
 ```
 
-**Retirer Consul.** Le DNS de Docker va trouver `pricing` : `rides` revient à un client à adresse fixe, mais cette adresse sera un **nom**, `pricing`, donné par la variable `PRICING_HOST`. Le bloc suivant remet le code de `pricing` et de `rides` sans inscription ni recherche, puis supprime la bibliothèque `@hopla/registry` et ses deux déclarations, dans `nest-cli.json` et `tsconfig.json` :
+**Retirer Consul.** Le DNS de Docker va trouver `pricing` : `rides` garde un client à adresse fixe, comme à l'étape 03, mais cette adresse sera un **nom**, `pricing`, donné par la variable `PRICING_HOST`. Le bloc suivant remet le code de `pricing` et de `rides` tel qu'il était à la fin de l'étape 03, sans inscription ni recherche, puis supprime la bibliothèque `@hopla/registry` et ses deux déclarations, dans `nest-cli.json` et `tsconfig.json` :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && cat > apps/pricing/src/main.ts <<'EOF'
@@ -176,7 +174,7 @@ fs.writeFileSync('tsconfig.json', JSON.stringify(ts, null, 2) + '\n');
 
 La CLI de Nest sait créer une bibliothèque, pas la retirer : la commande `node -e` lit les deux fichiers JSON, en retire les entrées `registry`, et les réécrit.
 
-**Trois réglages pour le réseau Compose.** Le bloc suivant fait lire l'adresse de Kafka dans la variable `KAFKA_BROKERS`, fait écrire à `pricing` le nom du **conteneur** qui répond (son `hostname`, à la place du port, le même pour tous les exemplaires), et fait joindre la gateway par Kong à son nom de service, `gateway` :
+**Quatre réglages pour le réseau Compose.** Le bloc suivant fait lire l'adresse de Kafka dans la variable `KAFKA_BROKERS`. Pour savoir en 05.5 quel exemplaire a répondu, il fait écrire à `pricing`, dans son journal, le nom de la machine où il tourne (`hostname()` de Node.js) : dans un conteneur, c'est l'identifiant du conteneur, différent pour chaque exemplaire. Dans `kong.yml`, il remplace l'adresse de la gateway par son nom de service, `gateway`. Enfin il fait passer l'outil `tools/complete-rides.sh` par Kong, avec la clé de l'appli passager : la gateway ne sera plus joignable directement.
 
 ```exec
 cd ~/byte-layers/microservices/hopla && sed -i.bak "s|brokers: \['127.0.0.1:28730'\],|brokers: (process.env.KAFKA_BROKERS ?? '127.0.0.1:28730').split(','),|" libs/contracts/src/index.ts && rm libs/contracts/src/index.ts.bak
@@ -203,6 +201,19 @@ export class PricingController {
 }
 EOF
 sed -i.bak 's|url: http://host.docker.internal:28700|url: http://gateway:28700|' ops/kong/kong.yml && rm ops/kong/kong.yml.bak
+cat > tools/complete-rides.sh <<'EOF'
+#!/bin/sh
+# Crée puis termine N courses par Kong (une par défaut), et affiche le temps de chaque fin de course.
+# Usage : sh tools/complete-rides.sh [N]
+KONG=http://127.0.0.1:28740
+KEY='apikey: passenger-app-key'
+for i in $(seq 1 "${1:-1}"); do
+  ID=$(curl -s -X POST "$KONG/rides" -H "$KEY" -H 'Content-Type: application/json' \
+    -d '{"riderId":"r-42","pickup":"Capitole","dropoff":"Gare Matabiau","distanceKm":8}' \
+    | node -pe 'JSON.parse(require("fs").readFileSync(0)).id')
+  curl -s -o /dev/null -w "course $ID terminée : %{http_code} en %{time_total} s\n" -X POST "$KONG/rides/$ID/complete" -H "$KEY"
+done
+EOF
 ```
 
 > 🔍 **Comprendre la commande**
@@ -227,7 +238,7 @@ echo "Le code est prêt pour les conteneurs."
 
 <!-- goal: create, run -->
 
-Une image contient tout ce qu'il faut pour lancer un service : Node.js, les dépendances, le code construit. On va d'abord écrire celle de `pricing`, la **référence**, et la lancer seule.
+Une image contient tout ce qu'il faut pour lancer un service : Node.js, les dépendances, le code construit. On va d'abord écrire celle de `pricing`, qui servira de **modèle** aux autres, et la lancer seule.
 
 Le fichier `.dockerignore` dit ce que Docker ne doit pas copier dans l'image : les dépendances installées sur votre machine, le code déjà construit, l'historique Git. Le `Dockerfile` décrit l'image en **deux étapes** (*multi-stage*) :
 
@@ -264,7 +275,7 @@ EOF
 | `FROM node:24.24-alpine AS build` | la première étape, `build`, part d'une image Node.js 24 légère (Alpine Linux), en version figée |
 | `COPY package.json package-lock.json ./` puis `RUN npm ci` | installer toutes les dépendances, outils de construction compris ; copiées avant le code, elles forment une **couche** que Docker garde en cache tant que ces deux fichiers ne changent pas |
 | `COPY . .` puis `RUN npx nest build pricing` | copier le code et construire `pricing` : `dist/apps/pricing/main.js`, qui embarque aussi `@hopla/contracts` |
-| le second `FROM node:24.24-alpine` | l'image finale repart de zéro : rien de l'étape `build` n'y entre, sauf ce qu'on copie |
+| le second `FROM node:24.24-alpine` | l'image finale repart d'une image Node.js neuve : rien de l'étape `build` n'y entre, sauf ce qu'on copie |
 | `RUN npm ci --omit=dev` | les seules dépendances de production : celles que `main.js` importe à l'exécution (`@nestjs/core`, `kafkajs`…) |
 | `COPY --from=build …` | prendre le code construit dans l'étape `build` |
 | `USER node` | lancer le service avec l'utilisateur `node` de l'image, pas `root` |
@@ -305,9 +316,9 @@ echo "L'image de pricing est construite."
 
 ## 05.3 - À écrire : construire tous les services avec un seul Dockerfile
 
-<!-- goal: create -->
+<!-- goal: configure, create -->
 
-Les six services ont la même forme : seul le nom passé à `nest build`, et le dossier copié depuis `dist/apps/`, changent. Plutôt que six Dockerfile presque identiques, on en écrit **un seul**, qui reçoit le nom du service à la construction.
+Les six services de Hopla (`pricing`, `rides`, `gateway`, `invoicing`, `notifications`, `analytics`) se construisent de la même façon : seul le nom passé à `nest build`, et le dossier copié depuis `dist/apps/`, changent. Plutôt que six Dockerfile presque identiques, on en écrit **un seul**, qui reçoit le nom du service à la construction.
 
 🚧 **À écrire** : modifiez le `Dockerfile` pour qu'il construise le service dont le nom arrive dans un **argument de construction** `APP`, déclaré par l'instruction `ARG APP` et lu par `${APP}`. Puis construisez l'image de `rides` :
 
@@ -315,8 +326,10 @@ Les six services ont la même forme : seul le nom passé à `nest build`, et le 
 cd ~/byte-layers/microservices/hopla && docker build --build-arg APP=rides -t hopla/rides .
 ```
 
+📖 [L'instruction `ARG`](https://docs.docker.com/reference/dockerfile/#arg), [`--build-arg`](https://docs.docker.com/reference/cli/docker/buildx/build/#build-arg).
+
 ```hint
-`pricing` apparaît deux fois dans le Dockerfile : c'est là qu'il faut `${APP}`. Un `ARG` ne vaut que dans l'étape où il est déclaré : il en faut un dans chacune des deux. Placez-les **après** `RUN npm ci` et `RUN npm ci --omit=dev` : une valeur d'argument différente invalide le cache à partir de l'instruction qui le déclare, et les six images partageront ainsi les couches de dépendances.
+Dans le Dockerfile de `pricing`, deux instructions nomment le service : `RUN npx nest build pricing` et `COPY --from=build /app/dist/apps/pricing ./dist`. C'est là qu'il faut `${APP}`. Un `ARG` ne vaut que dans l'étape de construction où il est déclaré (le bloc qui commence par `FROM`) : il en faut un dans chacune des deux. Placez-les **après** `RUN npm ci` et `RUN npm ci --omit=dev` : une valeur d'argument différente invalide le cache à partir de l'instruction qui le déclare, et les six images partageront ainsi les couches de dépendances.
 ```
 
 ````solution
@@ -478,17 +491,17 @@ Ce qui change par rapport à l'étape 04 :
 | `depends_on` avec `condition` | `service_healthy` : attendre que le healthcheck passe ; `service_completed_successfully` : attendre qu'un conteneur ait fini sans erreur |
 | `kong` sans `extra_hosts` | Kong joint la gateway par son nom, dans le réseau Compose ; c'est le **seul** service publié sur votre machine |
 
-🚧 **À écrire** : les services `pricing`, `rides` et `gateway`, sur le modèle d'`invoicing`. Chacun a :
+🚧 **À écrire** : les services `pricing`, `rides` et `gateway`, sur le modèle d'`invoicing`. Écrivez d'abord `pricing` en vous aidant de la liste et de l'indice ; `rides` et `gateway` suivent le même motif, avec moins d'aide. Chacun a :
 
 - un `build` avec `context: .` et l'argument `APP` ;
-- un `environment` : `KAFKA_BROKERS` pour `rides` ; l'adresse d'écoute, `0.0.0.0`, dans sa propre variable (`PRICING_HOST`, `RIDES_HOST`, `GATEWAY_HOST`) ; et pour `rides` et `gateway`, l'adresse du service qu'ils appellent, par son **nom** ;
-- un `healthcheck` qui ouvre une connexion TCP sur son port (28712, 28711, 28700), avec cette commande :
+- un `environment` : l'adresse d'écoute, `0.0.0.0`, dans la variable du service (`PRICING_HOST` pour `pricing`, `RIDES_HOST` pour `rides`, `GATEWAY_HOST` pour `gateway`) ; pour `rides`, en plus, `KAFKA_BROKERS`, et `PRICING_HOST` pour l'adresse de `pricing`, par son **nom** ; pour `gateway`, `RIDES_HOST` pour l'adresse de `rides` ;
+- un `healthcheck` qui ouvre une connexion TCP sur le port du service (28712 pour `pricing`, 28711 pour `rides`, 28700 pour `gateway`) ; un test TCP, car `pricing` et `rides` ne parlent pas HTTP ; la commande est en Node.js, car l'image Alpine n'a pas `curl` :
 
 ```text
 ["CMD", "node", "-e", "require('net').connect(28712, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
 ```
 
-- pour `rides` et `gateway`, un `depends_on` : `rides` attend que `pricing` soit en bonne santé et que le topic soit créé ; `gateway` attend `rides`.
+- pour `rides` et `gateway`, un `depends_on` : `rides` attend que `pricing` soit en bonne santé et que `kafka-init` ait créé le topic `ride-events` ; `gateway` attend que `rides` soit en bonne santé.
 
 Puis construisez les images et démarrez tout. `--remove-orphans` supprime le conteneur `consul` de l'étape 04, que `compose.yaml` ne décrit plus ; `--wait` rend la main quand tous les services sont démarrés et en bonne santé, Kong compris (comptez une à deux minutes) :
 
@@ -496,8 +509,10 @@ Puis construisez les images et démarrez tout. `--remove-orphans` supprime le co
 cd ~/byte-layers/microservices/hopla && docker compose up -d --build --remove-orphans --wait
 ```
 
+📖 [Les healthchecks dans Compose](https://docs.docker.com/reference/compose-file/services/#healthcheck), [`depends_on`](https://docs.docker.com/reference/compose-file/services/#depends_on), [le réseau de Compose](https://docs.docker.com/compose/how-tos/networking/).
+
 ```hint
-Dans le conteneur `rides`, `RIDES_HOST: 0.0.0.0` dit où écouter, et `PRICING_HOST: pricing` où joindre `pricing` : chaque conteneur a ses propres variables. Pour le healthcheck, remplacez 28712 par le port du service. Un `depends_on` avec condition s'écrit `pricing:` puis, en dessous, `condition: service_healthy`. Si un service reste `unhealthy`, lisez ses journaux : `docker compose logs rides`.
+Dans le conteneur `rides`, `RIDES_HOST: 0.0.0.0` dit où écouter, et `PRICING_HOST: pricing` où joindre `pricing` : chaque conteneur a ses propres variables. Pour le healthcheck, remplacez 28712 par le port du service, et ajoutez `interval: 5s` : sans lui, Docker attend 30 secondes entre deux tests, et chaque démarrage s'allonge. Un `depends_on` avec condition s'écrit `pricing:` puis, en dessous, `condition: service_healthy`. Si un service reste `unhealthy`, lisez ses journaux : `docker compose logs rides`.
 ```
 
 ````solution
@@ -510,7 +525,6 @@ Dans le conteneur `rides`, `RIDES_HOST: 0.0.0.0` dit où écouter, et `PRICING_H
       args:
         APP: pricing
     environment:
-      KAFKA_BROKERS: kafka:9094
       PRICING_HOST: 0.0.0.0
     healthcheck:
       test: ["CMD", "node", "-e", "require('net').connect(28712, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
@@ -540,7 +554,6 @@ Dans le conteneur `rides`, `RIDES_HOST: 0.0.0.0` dit où écouter, et `PRICING_H
       args:
         APP: gateway
     environment:
-      KAFKA_BROKERS: kafka:9094
       GATEWAY_HOST: 0.0.0.0
       RIDES_HOST: rides
     healthcheck:
@@ -553,13 +566,13 @@ Dans le conteneur `rides`, `RIDES_HOST: 0.0.0.0` dit où écouter, et `PRICING_H
 ```
 ````
 
-Demandez une course **par Kong**, puis terminez-la avec son `id` :
+Demandez puis terminez une course **par Kong**, avec l'outil `tools/complete-rides.sh`, et lisez la fin du journal d'`invoicing` :
 
 ```exec
-id=$(curl -s -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}' | sed 's/.*"id":"\([^"]*\)".*/\1/'); echo "course $id"; curl -s -X POST http://127.0.0.1:28740/rides/$id/complete -H 'apikey: passenger-app-key'; echo; sleep 2; cd ~/byte-layers/microservices/hopla && docker compose logs invoicing --tail 2
+cd ~/byte-layers/microservices/hopla && sh tools/complete-rides.sh && sleep 3 && docker compose logs invoicing --tail 2
 ```
 
-La course est créée puis terminée, et le journal d'`invoicing` affiche sa facture : la chaîne qui va de Kong à `pricing` en passant par la gateway et `rides`, puis de `rides` à `invoicing` par Kafka, tourne entièrement dans des conteneurs. La gateway, elle, n'est plus joignable directement : `curl http://127.0.0.1:28700/rides/x` échoue, seul Kong est ouvert.
+`course … terminée : 201`, et le journal d'`invoicing` affiche sa facture : la chaîne qui va de Kong à `pricing` en passant par la gateway et `rides`, puis de `rides` à `invoicing` par Kafka, tourne entièrement dans des conteneurs. La gateway, elle, n'est plus joignable directement : `curl http://127.0.0.1:28700/rides/x` échoue, seul Kong est ouvert.
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
@@ -571,9 +584,7 @@ curl -s -o /dev/null --max-time 2 http://127.0.0.1:28700/rides/x && { echo "La g
 echo "Toute l'application tourne dans Compose, derrière Kong."
 ```
 
-📖 [Les healthchecks dans Compose](https://docs.docker.com/reference/compose-file/services/#healthcheck), [`depends_on`](https://docs.docker.com/reference/compose-file/services/#depends_on), [le réseau de Compose](https://docs.docker.com/compose/how-tos/networking/).
-
-## 05.5 - 🧪 Lancer trois exemplaires de pricing
+## 05.5 - Lancer trois exemplaires de pricing 🧪
 
 <!-- goal: observe -->
 
@@ -595,15 +606,15 @@ Trois adresses : le DNS **trouve** les trois exemplaires, sans registre ni code.
 for i in 1 2 3 4 5 6; do curl -s -o /dev/null -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}'; done; cd ~/byte-layers/microservices/hopla && docker compose logs pricing --since 30s | grep estimation
 ```
 
-Les six lignes viennent du **même** exemplaire (`pricing-1`, en début de ligne). Le client TCP de Nest ouvre **une** connexion à `pricing` au premier appel, et la garde : le DNS n'est interrogé qu'à cette ouverture. Arrêtez cet exemplaire, puis redemandez six courses :
+Compose commence chaque ligne du journal par le nom du conteneur : les six lignes commencent par `pricing-1`, **un seul** exemplaire a travaillé. Le client TCP de Nest ouvre **une** connexion à `pricing` au premier appel, et la garde : le DNS n'est interrogé qu'à cette ouverture. Arrêtez le conteneur `hopla-pricing-1` (Compose nomme ses conteneurs projet-service-numéro), puis redemandez six courses :
 
 ```exec
 docker stop hopla-pricing-1 && t=$(date +%s) && for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w '%{http_code} ' -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}'; done; echo; cd ~/byte-layers/microservices/hopla && docker compose logs pricing --since $t | grep estimation
 ```
 
-`docker stop` affiche le nom du conteneur arrêté ; `t=$(date +%s)` retient l'heure de l'arrêt, pour ne lire ensuite que les journaux écrits après. Six `201` : la connexion fermée, `rides` en ouvre une autre, le DNS donne un exemplaire vivant, et les estimations viennent maintenant de `pricing-2` ou de `pricing-3`, d'un seul des deux.
+`docker stop` affiche le nom du conteneur arrêté ; `t=$(date +%s)` retient l'heure de l'arrêt, pour ne lire ensuite que les journaux écrits après. Six `201` : la connexion vers `pricing-1` s'est fermée avec lui, `rides` en a ouvert une autre, le DNS donne un exemplaire vivant, et les estimations viennent maintenant de `pricing-2` ou de `pricing-3`, d'un seul des deux.
 
-> ⚖️ **Trouver n'est pas répartir.** Le DNS trouve les exemplaires, mais avec une connexion gardée ouverte, un seul travaille. Pour répartir la charge, il faut répartir **les appels**, pas les connexions : un répartiteur devant les exemplaires, ou un protocole où chaque requête peut partir ailleurs (HTTP, gRPC avec un répartiteur côté client). C'est ce que faisait le tourniquet de l'étape 04, dans `rides`.
+> ⚖️ **Trouver n'est pas répartir.** Le DNS trouve les exemplaires, mais avec une connexion gardée ouverte, un seul travaille. Pour répartir la charge, il faut répartir **les appels**, pas les connexions : un répartiteur devant les exemplaires, ou un protocole où chaque requête peut partir ailleurs (HTTP, gRPC avec un répartiteur côté client). Le tourniquet de l'étape 04, dans `rides`, répartissait les appels de cette façon : un exemplaire différent à chaque appel.
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
@@ -614,27 +625,29 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:28740/rid
 echo "Plusieurs exemplaires de pricing, et les courses passent."
 ```
 
-## 05.6 - Comparer, puis committer
+## 05.6 - Comparer la découverte par registre et par DNS
 
 <!-- goal: observe -->
 
-Revenez à un seul exemplaire de `pricing` :
+Repassez `pricing` à un seul exemplaire :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && docker compose up -d --scale pricing=1
 ```
 
-Les deux façons de se trouver, côte à côte :
+La découverte de services côté client (étape 04) et côté serveur (cette étape), côte à côte :
 
 | | Côté client (étape 04, Consul) | Côté serveur (étape 05, DNS de Docker) |
 |---|---|---|
 | qui tient la liste | un registre, Consul | la plateforme, ici Compose |
 | qui s'inscrit | chaque service, dans son code | personne : la plateforme connaît ses conteneurs |
-| qui choisit l'exemplaire | l'appelant, `rides` | le DNS donne les adresses ; la connexion décide |
+| qui choisit l'exemplaire | l'appelant, `rides` | le DNS donne les adresses ; le client TCP garde une connexion vers une seule d'entre elles |
 | code dans les services | inscription, signal de vie, recherche | aucun : une adresse par **nom** |
-| où on le trouve | machines virtuelles, infrastructures hybrides | Compose, Swarm, Kubernetes |
+| où on rencontre ce modèle | machines virtuelles, services hors conteneurs | Compose, et les orchestrateurs de conteneurs comme Swarm ou Kubernetes |
 
-Enregistrez votre travail :
+## 05.7 - Committer l'étape
+
+Committez votre travail dans Git :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && git add -A && git -c user.name=Lab -c user.email=lab@example.com commit -q -m "Étape 05 : tout en conteneurs, découverte par le DNS"

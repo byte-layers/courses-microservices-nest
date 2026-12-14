@@ -78,8 +78,8 @@ try:
             c, out, dt = sh(body, cwd=HOPLA); print(f'   exec ({c}, {dt:.0f} s) :', out.splitlines()[-1][:160] if out else '')
             if c != 0: check(f'exec {num} n° {execs} réussit', False); print('   ', out[-900:])
             if num == '05.2' and 'tcp.mjs' in body: check('pricing répond depuis son conteneur', '"priceCents":730' in out)
-            if num == '05.4' and '/complete' in body:
-                check('course terminée et facturée', '"status":"completed"' in out and 'facture de la course' in out)
+            if num == '05.4' and 'complete-rides' in body:
+                check('course terminée et facturée', 'terminée : 201' in out and 'facture de la course' in out)
             if num == '05.5' and 'lookup' in body: check(f'trois adresses ({out.count("address")})', out.count('address') == 3)
             if num == '05.5' and 'for i in 1 2 3 4 5 6' in body and 'docker stop' not in body:
                 who = set(re.findall(r'(pricing-\d)\s+\|.*estimation', out)); check(f'six estimations, un seul exemplaire ({who})', len(re.findall('estimation', out)) >= 6 and len(who) == 1)
