@@ -2,6 +2,12 @@
 
 Un tag = une version publiée sur byte-layers.com.
 
+## hopla-microservices/v11 — 2026-12-14
+
+- Étape 07 publiée : une base par service. PostgreSQL 18.1 (bases `rides` et `invoicing`, un utilisateur chacune, `REVOKE CONNECT`) et MongoDB 8.2 (`analytics`), pilotes `pg` et `mongodb` sans ORM ; dépôt de données de `rides`, facturation idempotente par la clé primaire (`ON CONFLICT DO NOTHING`, `fromBeginning`), upsert et agrégation dans MongoDB. 🧪 course perdue au redémarrage puis conservée, accès refusé à la base d'un autre service, facture en double refusée puis ignorée (requête à compléter), rejeu d'`analytics` deux fois (l'historique Kafka s'ajoute, puis plus rien ne change).
+- `kit/solutions/07`, `kit/tools/replay-07.py` (rejeu entier vert avec un historique Kafka, Docker Desktop macOS) ; prérequis « les bases de SQL » ajouté. Linux et Windows non testés.
+- Test théâtre (7 sections, second passage) ; relecture notée (grille v9) : 70,2/100 non publiable au premier tour (rejeu faux avec l'historique Kafka), 84,2/100 après corrections.
+
 ## hopla-microservices/v10 — 2026-12-14
 
 - Étape 06 publiée : savoir qui appelle. Keycloak 26.8.2 (realm `hopla` importé, clé RSA fixe, rôles `passenger`/`driver`, alice et bob), jeton JWT lu puis vérifié par Kong (plugin `jwt` à côté de `key-auth`, clé publique à recopier : `fill-in`), rôle vérifié par un garde Nest dans la gateway ; 🧪 401 sans jeton, 403 avec le mauvais rôle, règle `@Roles` changée à la main puis remise, jeton modifié refusé (« Invalid signature »). Le dépôt du lab est cloné en 06.1 (pour `realm.json`) ; `tools/complete-rides.sh` présente les jetons d'alice et bob.

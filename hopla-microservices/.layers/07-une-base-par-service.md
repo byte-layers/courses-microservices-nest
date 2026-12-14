@@ -5,7 +5,7 @@ description: "Donner à chaque service sa propre base, choisie selon son besoin 
 
 Jusqu'ici, chaque service garde ses données **en mémoire** : `rides` range ses courses dans une `Map`, `analytics` additionne dans deux variables. Un redémarrage, une nouvelle version, un conteneur qui tombe, et tout est perdu.
 
-Chaque service va avoir **sa propre base de données**, que lui seul ouvre : c'est le modèle *database per service*. Un autre service n'y lit jamais directement ; il demande par un message (TCP, comme la gateway à `rides`) ou il écoute les événements (Kafka, comme `invoicing`). Ainsi, chaque service peut changer ses tables sans casser les autres.
+Chaque service qui garde des données va avoir **sa propre base de données**, que lui seul ouvre : c'est le modèle *database per service*. Un autre service n'y lit jamais directement ; il demande par un message (TCP, comme la gateway à `rides`) ou il écoute les événements (Kafka, comme `invoicing`). Ainsi, chaque service peut changer ses tables sans casser les autres.
 
 Chacun choisit aussi la base **selon son besoin** :
 
@@ -25,9 +25,9 @@ flowchart LR
   KF --> A
 ```
 
-Un seul serveur PostgreSQL porte ici les deux bases relationnelles, chacune avec son utilisateur : c'est la séparation qui compte, pas le nombre de serveurs.
+Un seul serveur PostgreSQL porte ici les deux bases relationnelles, chacune avec son utilisateur : c'est la séparation des données qui compte ici. En production, des serveurs distincts évitent en plus qu'une panne ou une surcharge de l'un touche tous les services.
 
-**Cette étape est donnée** : les bases et le code sont fournis. Vous les lancez, et vous vérifiez par des expériences (🧪) ce qu'ils changent.
+**Cette étape est donnée** : les bases et le code sont fournis. Vous les lancez, et vous vérifiez par des expériences (🧪) ce qu'ils changent ; une seule requête SQL est à compléter vous-même, en 07.6.
 
 Vous partez de votre projet de fin d'étape 06, l'application lancée par `docker compose up -d`. Pour repartir de l'état fourni : `sh ~/byte-layers/microservices/course/kit/catch-up.sh 06` (voir l'introduction du lab).
 
@@ -46,7 +46,7 @@ A=$(curl -s -X POST http://127.0.0.1:28760/realms/hopla/protocol/openid-connect/
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
 docker compose ps --services --status running | grep -qx rides || { echo "Le service rides ne tourne pas : docker compose up -d --wait"; exit 1; }
-echo "rides tourne : la course demandée avant le redémarrage est perdue."
+echo "rides tourne."
 ```
 
 ## 07.2 - Lancer PostgreSQL et MongoDB
@@ -78,7 +78,7 @@ EOF
 |---|---|
 | `CREATE USER rides WITH PASSWORD 'rides'` | l'utilisateur avec lequel `rides` se connecte |
 | `CREATE DATABASE rides OWNER rides` | sa base, dont il est propriétaire |
-| `REVOKE CONNECT … FROM PUBLIC` | retirer le droit de connexion que PostgreSQL donne par défaut à tous : seul le propriétaire ouvre sa base |
+| `REVOKE CONNECT … FROM PUBLIC` | retirer le droit de connexion que PostgreSQL donne par défaut à tous : seuls son propriétaire et l'administrateur `postgres` ouvrent la base |
 
 Le bloc suivant réécrit `compose.yaml` avec les deux bases :
 
@@ -521,7 +521,7 @@ echo "rides passe par son dépôt PostgreSQL."
 
 <!-- goal: connect -->
 
-Une course terminée, une facture, jamais deux. À l'étape 02, Kafka livre chaque événement « au moins une fois » : `invoicing` doit rester **idempotent**. Il reçoit chaque événement `ride-events` au moins une fois, parfois plus : un consommateur Kafka qui tombe avant d'avoir enregistré sa position dans le topic (son *offset*) relit, au redémarrage, les messages qui suivent sa dernière position enregistrée. La table des factures a pour **clé primaire** (la colonne dont la valeur ne peut pas apparaître deux fois) l'identifiant de la course : une seconde facture pour la même course est refusée par la base elle-même. Le bloc suivant réécrit le service d'`invoicing` :
+Une course terminée, une facture, jamais deux. Or Kafka livre chaque événement « au moins une fois » (étape 02) : un consommateur qui tombe avant d'avoir enregistré sa position dans le topic (son *offset*) relit, au redémarrage, les messages qui suivent sa dernière position enregistrée. `invoicing` doit donc rester **idempotent**. La table des factures a pour **clé primaire** (la colonne dont la valeur ne peut pas apparaître deux fois) l'identifiant de la course : une seconde facture pour la même course est refusée par la base elle-même. Le bloc suivant réécrit le service d'`invoicing` :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && cat > apps/invoicing/src/invoicing.service.ts <<'EOF'
@@ -575,7 +575,7 @@ EOF
 
 La facturation est **idempotente** : traiter un événement deux fois a le même effet qu'une fois.
 
-Puisqu'un événement relu ne refacture rien, `invoicing` peut lire le topic depuis le début quand il n'a pas encore de position enregistrée, au lieu de commencer à sa fin et de manquer les courses terminées pendant qu'il rejoignait son groupe. Le bloc suivant réécrit son `main.ts` avec l'option `subscribe: { fromBeginning: true }`, celle qu'`analytics` a déjà. Dans votre projet, elle ne change rien pour l'instant : le groupe `invoicing` a une position depuis l'étape 02, et il repart de là. Elle sert à un `invoicing` neuf, déployé sur un Kafka vide de ses positions :
+Puisqu'un événement relu ne refacture rien, `invoicing` peut lire le topic depuis le début quand il n'a pas encore de position enregistrée, au lieu de commencer à la fin du topic et de manquer les courses terminées pendant qu'il rejoignait son groupe. Le bloc suivant réécrit son `main.ts` avec l'option `subscribe: { fromBeginning: true }`, celle qu'`analytics` a déjà. Dans votre projet, elle ne change rien pour l'instant : le groupe `invoicing` a une position depuis l'étape 02, et il repart de là. Elle sert à un `invoicing` neuf, déployé sur un Kafka qui n'a encore aucune position enregistrée pour le groupe `invoicing` :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && cat > apps/invoicing/src/main.ts <<'EOF'
@@ -609,7 +609,7 @@ echo "invoicing écrit ses factures dans sa base."
 
 <!-- goal: connect -->
 
-On peut faire relire à `analytics` tout le topic `ride-events` depuis le début, en remettant sa position (son *offset*) à zéro : ses totaux doivent rester justes après un tel rejeu. Chaque course terminée devient un **document**, dont l'identifiant `_id` est celui de la course ; les totaux sont calculés par la base. Le bloc suivant réécrit le contrôleur d'`analytics` :
+`analytics` doit être idempotent, lui aussi : on peut lui faire relire tout le topic `ride-events` depuis le début, en remettant sa position (son *offset*) à zéro, et ses totaux doivent rester justes après un tel rejeu. Chaque course terminée devient un **document**, dont l'identifiant `_id` est celui de la course ; les totaux sont calculés par la base. Le bloc suivant réécrit le contrôleur d'`analytics` :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && cat > apps/analytics/src/analytics.controller.ts <<'EOF'
@@ -679,11 +679,18 @@ Reconstruisez les images et relancez toute l'application ; terminez trois course
 cd ~/byte-layers/microservices/hopla && docker compose up -d --build --wait && sh tools/complete-rides.sh 3
 ```
 
-Les courses sont dans la base de `rides`, les factures dans celle d'`invoicing`. Reconstruit, `invoicing` peut mettre une trentaine de secondes à rejoindre son groupe Kafka, puis deux secondes par facture : le bloc attend que la base compte au moins trois factures, puis affiche les deux tables.
+Les courses sont dans la base de `rides`, les factures dans celle d'`invoicing`. Reconstruit, `invoicing` peut mettre une trentaine de secondes à rejoindre son groupe Kafka, puis deux secondes par facture : le bloc attend que la base compte au moins trois factures, puis affiche la table `rides` de la base de `rides` et la table `invoices` de la base d'`invoicing`.
 
 ```exec
 cd ~/byte-layers/microservices/hopla && until [ "$(docker compose exec -T postgres psql -U invoicing -d invoicing -tAc 'select count(*) from invoices')" -ge 3 ]; do sleep 2; done && docker compose exec postgres psql -U rides -d rides -c 'select id, status, price_cents from rides' && docker compose exec postgres psql -U invoicing -d invoicing -c 'select ride_id, price_cents from invoices'
 ```
+
+> 🔍 **Comprendre la commande**
+>
+> | Morceau | Rôle |
+> |---|---|
+> | `psql -U invoicing -d invoicing -tAc 'select count(*) from invoices'` | compter les factures ; `-tA` n'affiche que le nombre, sans en-tête ni cadre |
+> | `until [ "$(…)" -ge 3 ]; do sleep 2; done` | recommencer toutes les 2 secondes jusqu'à ce que ce nombre (`$(…)` : la sortie de la commande) soit supérieur ou égal à 3 ; si rien ne vient après une minute, Ctrl+C, puis `docker compose logs invoicing` |
 
 🧪 La base refuse-t-elle vraiment une seconde facture ? Essayez d'insérer à la main une copie de la première :
 
@@ -709,7 +716,7 @@ A=$(curl -s -X POST http://127.0.0.1:28760/realms/hopla/protocol/openid-connect/
 
 `200` : la course a survécu, elle était dans PostgreSQL.
 
-🧪 Faites relire tout le topic `ride-events` à `analytics` : le bloc affiche son dernier total, l'arrête, remet sa position au début du topic, le redémarre, puis affiche son nouveau total :
+🧪 Faites relire tout le topic `ride-events` à `analytics` : le bloc affiche le dernier total d'`analytics`, arrête le service, remet sa position au début du topic, le redémarre, puis affiche le nouveau total :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && docker compose logs analytics | grep "chiffre d'affaires" | tail -1 && docker compose stop analytics && docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9094 --group analytics --reset-offsets --to-earliest --topic ride-events --execute && docker compose up -d --wait analytics && sleep 8 && docker compose logs analytics | grep "chiffre d'affaires" | tail -1
@@ -723,28 +730,29 @@ cd ~/byte-layers/microservices/hopla && docker compose logs analytics | grep "ch
 > | `docker compose stop analytics` | arrêter le consommateur : Kafka refuse de déplacer la position d'un groupe qui a un membre actif |
 > | `kafka-consumer-groups.sh … --group analytics --reset-offsets --to-earliest --topic ride-events` | ramener la position du groupe `analytics` au premier message du topic |
 > | `--execute` | appliquer ce changement ; sans lui, la commande montre seulement ce qu'elle ferait |
+> | `docker compose up -d --wait analytics && sleep 8` | relancer `analytics`, et lui laisser le temps de relire le topic avant d'afficher son total |
 
-Le total a augmenté : le topic garde toutes les courses terminées depuis l'étape 02, et MongoDB ne connaissait que celles de cette étape. Ce premier rejeu a rangé les anciennes. Relancez le même bloc :
+Si vous avez terminé des courses avant cette étape, le total a augmenté : le topic garde toutes les courses terminées depuis l'étape 02, et MongoDB ne connaissait que celles de cette étape ; ce premier rejeu a rangé les anciennes. Si vous avez rattrapé l'étape 06 sans terminer de course, il n'a pas changé. Relancez le même bloc :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && docker compose logs analytics | grep "chiffre d'affaires" | tail -1 && docker compose stop analytics && docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9094 --group analytics --reset-offsets --to-earliest --topic ride-events --execute && docker compose up -d --wait analytics && sleep 8 && docker compose logs analytics | grep "chiffre d'affaires" | tail -1
 ```
 
-Cette fois, le même nombre de courses, le même chiffre d'affaires : chaque événement relu a retrouvé son document. Avec des totaux gardés en mémoire et additionnés à chaque message, ce rejeu les aurait comptés une seconde fois.
+Cette fois, le total après le rejeu est le même qu'avant, en nombre de courses comme en chiffre d'affaires : chaque événement relu a retrouvé son document. Avec des totaux gardés en mémoire et additionnés à chaque message, ce rejeu les aurait comptés une seconde fois.
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
 n=$(docker compose exec -T postgres psql -U rides -d rides -tAc "select count(*) from rides where status = 'completed'")
 [ "${n:-0}" -ge 3 ] || { echo "La base de rides compte $n course(s) terminée(s), on en attend au moins 3 : relancez sh tools/complete-rides.sh 3."; exit 1; }
 f=$(docker compose exec -T postgres psql -U invoicing -d invoicing -tAc "select count(*) from invoices")
-[ "${f:-0}" -ge 3 ] || { echo "La base d'invoicing compte $f facture(s), on en attend au moins 3."; exit 1; }
+[ "${f:-0}" -ge 3 ] || { echo "La base d'invoicing compte $f facture(s), on en attend au moins 3 : docker compose logs invoicing"; exit 1; }
 m=$(docker compose exec -T mongo mongosh --quiet analytics --eval 'db.completed_rides.countDocuments()')
 k=$(docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9094 --topic ride-events --from-beginning --timeout-ms 8000 --property print.key=true --property print.value=false 2>/dev/null | grep -E '^[0-9a-f-]{36}$' | sort -u | wc -l | tr -d ' ')
 [ "$m" = "$k" ] || { echo "MongoDB compte $m course(s), le topic en contient $k : relancez le rejeu d'analytics."; exit 1; }
 echo "Les données survivent au redémarrage, et un rejeu ne compte pas deux fois."
 ```
 
-> ⚖️ **Une base par service a un prix.** Plus de jointure entre courses et factures : une question qui croise les deux (« les courses terminées sans facture ») demande d'interroger deux services, ou de tenir une copie alimentée par les événements. Et une opération qui touche deux bases n'a plus de transaction commune : on la découpe en étapes locales, chacune avec une action qui l'annule si une étape suivante échoue : c'est le motif *saga*.
+> ⚖️ **Une base par service a un prix.** Plus de jointure entre courses et factures : une question qui croise les deux (« les courses terminées sans facture ») demande d'interroger deux services, ou de tenir une copie alimentée par les événements. Et une opération qui touche deux bases n'a plus de transaction commune : on la découpe en étapes locales, chacune avec une action qui l'annule si une étape suivante échoue. C'est le motif *saga*.
 
 ## 07.7 - Committer l'étape
 
