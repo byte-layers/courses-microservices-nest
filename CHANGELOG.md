@@ -2,6 +2,11 @@
 
 Un tag = une version publiée sur byte-layers.com.
 
+## hopla-microservices/v13 — non tagué
+
+- Étapes 04 et 05 : un fichier par bloc (retour de Boris, 2026-12-18). Les sections 04.1 à 04.4, 05.1 et 05.2 écrivaient jusqu'à six fichiers dans un même bloc ; chaque fichier a maintenant son bloc, sa phrase et, en 04, l'explication de ses lignes juste dessous. Mêmes commandes, même résultat.
+- Changement de forme seule : `layers-check` et relecture des parties modifiées, pas de rejeu.
+
 ## hopla-microservices/v12 — 2026-12-14
 
 - Étape 08 publiée, facultative : Hopla sur Docker Swarm. Pile `hopla-swarm` d'après `compose.swarm.yaml` (infrastructure donnée : `replicated-job` pour la création du topic, `configs` pour Kong, Keycloak et `init.sql`, secret pour le mot de passe d'administration de PostgreSQL ; les six services de l'application à écrire, `pricing` en deux exemplaires avec mise à jour progressive). 🧪 tâches relancées faute de Kafka prêt, estimations toutes chez un exemplaire (une connexion TCP : l'adresse virtuelle répartit les connexions, pas les appels), exemplaire tué remplacé et connexion rouverte vers l'autre, mise à jour pendant dix courses sans erreur. Swarm n'est quitté que si l'étape l'a activé.

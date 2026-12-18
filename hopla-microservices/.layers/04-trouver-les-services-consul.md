@@ -92,7 +92,6 @@ services:
 volumes:
   kafka-data:
 EOF
-docker compose up -d
 ```
 
 | Réglage | Rôle |
@@ -101,6 +100,12 @@ docker compose up -d
 | `agent -dev` | un agent Consul seul, en mode **développement** : tout en mémoire, rien à configurer ; il perd ses inscriptions quand il s'arrête |
 | `-client=0.0.0.0` | accepter les appels venus de l'extérieur du conteneur, donc de vos services |
 | port 28750 | l'**API HTTP** de Consul, où les services s'inscrivent, et son **interface web** |
+
+`docker compose up -d` démarre Consul ; Kafka et Kong, déjà lancés, ne bougent pas :
+
+```exec
+cd ~/byte-layers/microservices/hopla && docker compose up -d
+```
 
 Ouvrez [http://localhost:28750](http://localhost:28750) : l'interface de Consul liste ses **Services**. Pour l'instant, la liste n'a qu'une ligne, `consul` : Consul s'inscrit lui-même comme service.
 
@@ -123,13 +128,16 @@ echo "Consul répond sur le port 28750."
 cd ~/byte-layers/microservices/hopla && npx nest g lib registry --prefix @hopla
 ```
 
-La CLI crée `libs/registry/` et déclare le nom `@hopla/registry` dans `tsconfig.json`. Elle y met aussi un module et un service d'exemple, dont on n'a pas besoin : Consul répond à de simples requêtes HTTP, deux fonctions suffisent, `register` et `resolve`. Le bloc suivant retire les fichiers d'exemple et écrit `libs/registry/src/consul.ts` :
+La CLI crée `libs/registry/` et déclare le nom `@hopla/registry` dans `tsconfig.json`. Elle y met aussi un module et un service d'exemple, dont on n'a pas besoin : Consul répond à de simples requêtes HTTP, deux fonctions suffisent, `register` et `resolve`. Retirez ces fichiers d'exemple :
 
 ```exec
-cd ~/byte-layers/microservices/hopla && rm libs/registry/src/registry.* && cat > libs/registry/src/index.ts <<'EOF'
-export * from './consul.js';
-EOF
-cat > libs/registry/src/consul.ts <<'EOF'
+cd ~/byte-layers/microservices/hopla && rm libs/registry/src/registry.*
+```
+
+Les deux fonctions vont dans `libs/registry/src/consul.ts` :
+
+```exec
+cd ~/byte-layers/microservices/hopla && cat > libs/registry/src/consul.ts <<'EOF'
 // Inscription dans Consul et recherche des exemplaires en bonne santé, par son API HTTP.
 const CONSUL_URL = process.env.CONSUL_URL ?? 'http://127.0.0.1:28750';
 
@@ -186,9 +194,17 @@ EOF
 
 `DeregisterCriticalServiceAfter: '1m'` demande à Consul d'effacer un exemplaire resté critique plus d'une minute. Pourquoi un signal de vie, et pas Consul qui appelle le service pour vérifier ? Consul vérifierait l'adresse que le service inscrit, `127.0.0.1` ; or, dans le conteneur de Consul, `127.0.0.1` désigne le conteneur lui-même. Le service, lui, joint Consul sans peine.
 
+`libs/registry/src/index.ts` est le point d'entrée de la bibliothèque, ce qu'un service importe avec `@hopla/registry`. Il exporte les deux fonctions :
+
+```exec
+cd ~/byte-layers/microservices/hopla && cat > libs/registry/src/index.ts <<'EOF'
+export * from './consul.js';
+EOF
+```
+
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
-[ -f libs/registry/src/consul.ts ] || { echo "libs/registry/src/consul.ts n'existe pas : relancez les deux blocs de cette section."; exit 1; }
+[ -f libs/registry/src/consul.ts ] || { echo "libs/registry/src/consul.ts n'existe pas : relancez les blocs de cette section."; exit 1; }
 grep -q '"@hopla/registry"' tsconfig.json || { echo "tsconfig.json ne déclare pas @hopla/registry : relancez npx nest g lib registry --prefix @hopla."; exit 1; }
 npx tsc --noEmit -p tsconfig.json || { echo "Le projet ne compile pas : lisez les erreurs ci-dessus."; exit 1; }
 echo "La bibliothèque @hopla/registry est prête."
@@ -200,7 +216,7 @@ echo "La bibliothèque @hopla/registry est prête."
 
 <!-- goal: configure, run -->
 
-`pricing` s'inscrit une fois qu'il écoute, et se désinscrit quand on l'arrête. Le bloc suivant réécrit son `main.ts`, et ajoute dans son contrôleur une ligne de journal qui dit **quel exemplaire** a répondu :
+`pricing` s'inscrit une fois qu'il écoute, et se désinscrit quand on l'arrête. Son `main.ts` devient (son terminal peut afficher une erreur d'ici à sa relance, plus bas) :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && cat > apps/pricing/src/main.ts <<'EOF'
@@ -233,7 +249,19 @@ const stop = async () => {
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
 EOF
-cat > apps/pricing/src/pricing.controller.ts <<'EOF'
+```
+
+| Ligne | Rôle |
+|---|---|
+| `host`, `port` | lus une fois, puis utilisés à deux endroits : pour écouter, et pour dire à Consul où joindre cet exemplaire |
+| `register('pricing', host, port)` | l'inscription, après `app.listen()` : on ne s'annonce qu'une fois prêt à répondre |
+| `stop`, sur `SIGINT` et `SIGTERM` | les signaux d'arrêt, envoyés par Ctrl+C et par le système : se désinscrire **avant** de s'arrêter, pour que Consul ne donne plus cet exemplaire |
+| `stopping` | Ctrl+C envoie le signal d'arrêt deux fois : du terminal, puis relayé par la CLI de Nest ; on ne s'arrête qu'une fois |
+
+Dans le contrôleur de `pricing`, `apps/pricing/src/pricing.controller.ts`, on ajoute une ligne de journal qui dit **quel exemplaire** a répondu, par son port :
+
+```exec
+cd ~/byte-layers/microservices/hopla && cat > apps/pricing/src/pricing.controller.ts <<'EOF'
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Controller, Logger } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
@@ -255,13 +283,6 @@ export class PricingController {
 }
 EOF
 ```
-
-| Ligne | Rôle |
-|---|---|
-| `host`, `port` | lus une fois, puis utilisés à deux endroits : pour écouter, et pour dire à Consul où joindre cet exemplaire |
-| `register('pricing', host, port)` | l'inscription, après `app.listen()` : on ne s'annonce qu'une fois prêt à répondre |
-| `stop`, sur `SIGINT` et `SIGTERM` | les signaux d'arrêt, envoyés par Ctrl+C et par le système : se désinscrire **avant** de s'arrêter, pour que Consul ne donne plus cet exemplaire |
-| `stopping` | Ctrl+C envoie le signal d'arrêt deux fois : du terminal, puis relayé par la CLI de Nest ; on ne s'arrête qu'une fois |
 
 `npx nest start pricing --watch` reconstruit `pricing` à chaque fichier modifié, mais il ne voit une bibliothèque ajoutée au projet, ici `@hopla/registry`, qu'au démarrage : dans le terminal de `pricing`, arrêtez-le (Ctrl+C) et relancez-le :
 
@@ -294,7 +315,9 @@ echo "Deux exemplaires de pricing sont inscrits et en bonne santé."
 
 <!-- goal: connect, observe -->
 
-`rides` ne doit plus appeler une adresse fixe, mais demander à Consul les exemplaires de `pricing` en bonne santé, et en choisir un **à tour de rôle**. Le bloc suivant ajoute `apps/rides/src/pricing.client.ts`, et réécrit le module et le service de `rides` pour s'en servir :
+`rides` ne doit plus appeler une adresse fixe, mais demander à Consul les exemplaires de `pricing` en bonne santé, et en choisir un **à tour de rôle**. Trois fichiers sont à écrire. D'ici au dernier, le terminal de `rides` peut afficher des erreurs : c'est normal, vous relancerez `rides` après le troisième.
+
+Un nouveau fichier, `apps/rides/src/pricing.client.ts`, trouve un exemplaire de `pricing` :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && cat > apps/rides/src/pricing.client.ts <<'EOF'
@@ -328,7 +351,20 @@ export class PricingClient implements OnApplicationShutdown {
   }
 }
 EOF
-cat > apps/rides/src/rides.module.ts <<'EOF'
+```
+
+| Élément | Rôle |
+|---|---|
+| `resolve('pricing')` | à chaque demande de prix, la liste des exemplaires en bonne santé |
+| `this.next++ % instances.length` | le **tourniquet** (*round robin*) : le premier exemplaire de la liste, puis le suivant, puis de nouveau le premier… |
+| `ClientProxyFactory.create(…)` | le client TCP de Nest, créé pour l'adresse que Consul donne |
+| `clients`, une `Map` | un client par exemplaire, gardé et réutilisé : il garde sa connexion ouverte |
+| `onApplicationShutdown` | fermer ces connexions quand `rides` s'arrête |
+
+Dans `apps/rides/src/rides.module.ts`, `PRICING_CLIENT`, le client à adresse fixe enregistré jusqu'ici, disparaît ; `PricingClient` est déclaré comme fournisseur :
+
+```exec
+cd ~/byte-layers/microservices/hopla && cat > apps/rides/src/rides.module.ts <<'EOF'
 import { Module } from '@nestjs/common';
 import { ClientsModule, Transport } from '@nestjs/microservices';
 import { KAFKA } from '@hopla/contracts';
@@ -354,7 +390,12 @@ import { RidesService } from './rides.service.js';
 })
 export class RidesModule {}
 EOF
-cat > apps/rides/src/rides.service.ts <<'EOF'
+```
+
+Dans `apps/rides/src/rides.service.ts`, le constructeur reçoit `PricingClient` à la place de `PRICING_CLIENT`, et `request` choisit d'abord un exemplaire avec `this.pricing.pick()` avant de lui envoyer la demande de prix ; le reste ne change pas :
+
+```exec
+cd ~/byte-layers/microservices/hopla && cat > apps/rides/src/rides.service.ts <<'EOF'
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { type ClientProxy, RpcException } from '@nestjs/microservices';
@@ -419,15 +460,6 @@ function pricingFailure(err: unknown) {
 }
 EOF
 ```
-
-| Élément | Rôle |
-|---|---|
-| `resolve('pricing')` | à chaque demande de prix, la liste des exemplaires en bonne santé |
-| `this.next++ % instances.length` | le **tourniquet** (*round robin*) : le premier exemplaire de la liste, puis le suivant, puis de nouveau le premier… |
-| `ClientProxyFactory.create(…)` | le client TCP de Nest, créé pour l'adresse que Consul donne |
-| `clients`, une `Map` | un client par exemplaire, gardé et réutilisé : il garde sa connexion ouverte |
-| `onApplicationShutdown` | fermer ces connexions quand `rides` s'arrête |
-| `rides.module.ts` | `PRICING_CLIENT`, le client à adresse fixe enregistré jusqu'ici, disparaît ; `PricingClient` est déclaré comme fournisseur |
 
 `rides` tourne en `--watch`, mais il utilise maintenant la bibliothèque `@hopla/registry`, et `--watch` ne voit une bibliothèque ajoutée qu'au démarrage : arrêtez-le (Ctrl+C) et relancez-le dans son terminal :
 

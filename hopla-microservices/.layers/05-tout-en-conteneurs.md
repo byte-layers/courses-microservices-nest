@@ -31,7 +31,9 @@ Cette section prépare le projet : tout y est fourni. Les services vont tourner 
 cd ~/byte-layers/microservices/hopla && docker compose down
 ```
 
-**Retirer Consul.** Le DNS de Docker va trouver `pricing` : `rides` garde un client à adresse fixe, comme à l'étape 03, mais cette adresse sera un **nom**, `pricing`, donné par la variable `PRICING_HOST`. Le bloc suivant remet le code de `pricing` et de `rides` tel qu'il était à la fin de l'étape 03, sans inscription ni recherche, puis supprime la bibliothèque `@hopla/registry` et ses deux déclarations, dans `nest-cli.json` et `tsconfig.json` :
+**Retirer Consul.** Le DNS de Docker va trouver `pricing` : `rides` garde un client à adresse fixe, comme à l'étape 03, mais cette adresse sera un **nom**, `pricing`, donné par la variable `PRICING_HOST`. Quatre fichiers de `pricing` et de `rides` reviennent à leur état de la fin de l'étape 03, sans inscription ni recherche.
+
+`apps/pricing/src/main.ts` ne s'inscrit plus :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && cat > apps/pricing/src/main.ts <<'EOF'
@@ -49,7 +51,12 @@ const app = await NestFactory.createMicroservice<MicroserviceOptions>(PricingMod
 });
 await app.listen();
 EOF
-cat > apps/rides/src/main.ts <<'EOF'
+```
+
+Même chose pour `rides`, dans `apps/rides/src/main.ts` :
+
+```exec
+cd ~/byte-layers/microservices/hopla && cat > apps/rides/src/main.ts <<'EOF'
 import { NestFactory } from '@nestjs/core';
 import { type MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { PORTS } from '@hopla/contracts';
@@ -64,7 +71,12 @@ const app = await NestFactory.createMicroservice<MicroserviceOptions>(RidesModul
 });
 await app.listen();
 EOF
-cat > apps/rides/src/rides.module.ts <<'EOF'
+```
+
+`apps/rides/src/rides.module.ts` enregistre de nouveau `PRICING_CLIENT`, le client à adresse fixe :
+
+```exec
+cd ~/byte-layers/microservices/hopla && cat > apps/rides/src/rides.module.ts <<'EOF'
 import { Module } from '@nestjs/common';
 import { ClientsModule, Transport } from '@nestjs/microservices';
 import { KAFKA, PORTS } from '@hopla/contracts';
@@ -97,7 +109,12 @@ import { RidesService } from './rides.service.js';
 })
 export class RidesModule {}
 EOF
-cat > apps/rides/src/rides.service.ts <<'EOF'
+```
+
+`apps/rides/src/rides.service.ts` appelle `pricing` par ce client :
+
+```exec
+cd ~/byte-layers/microservices/hopla && cat > apps/rides/src/rides.service.ts <<'EOF'
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { type ClientProxy, RpcException } from '@nestjs/microservices';
@@ -159,12 +176,30 @@ function pricingFailure(err: unknown) {
   return { status: 503, message: `pricing est injoignable (${e.code ?? e.message})` };
 }
 EOF
-rm apps/rides/src/pricing.client.ts && rm -rf libs/registry
-node -e "
+```
+
+Plus rien dans le code n'appelle Consul : supprimez `pricing.client.ts` et la bibliothèque `@hopla/registry` :
+
+```exec
+cd ~/byte-layers/microservices/hopla && rm apps/rides/src/pricing.client.ts && rm -rf libs/registry
+```
+
+La bibliothèque est encore déclarée dans deux fichiers JSON, et la CLI de Nest sait créer une bibliothèque, pas la retirer. La commande `node -e` lit `nest-cli.json`, en retire le projet `registry`, et réécrit le fichier :
+
+```exec
+cd ~/byte-layers/microservices/hopla && node -e "
 const fs = require('fs');
 const cli = JSON.parse(fs.readFileSync('nest-cli.json', 'utf8'));
 delete cli.projects.registry;
 fs.writeFileSync('nest-cli.json', JSON.stringify(cli, null, 2) + '\n');
+"
+```
+
+De même pour les deux chemins `@hopla/registry` de `tsconfig.json` :
+
+```exec
+cd ~/byte-layers/microservices/hopla && node -e "
+const fs = require('fs');
 const ts = JSON.parse(fs.readFileSync('tsconfig.json', 'utf8'));
 delete ts.compilerOptions.paths['@hopla/registry'];
 delete ts.compilerOptions.paths['@hopla/registry/*'];
@@ -172,13 +207,25 @@ fs.writeFileSync('tsconfig.json', JSON.stringify(ts, null, 2) + '\n');
 "
 ```
 
-La CLI de Nest sait créer une bibliothèque, pas la retirer : la commande `node -e` lit les deux fichiers JSON, en retire les entrées `registry`, et les réécrit.
-
-**Quatre réglages pour le réseau Compose.** Le bloc suivant fait lire l'adresse de Kafka dans la variable `KAFKA_BROKERS`. Pour savoir en 05.5 quel exemplaire a répondu, il fait écrire à `pricing`, dans son journal, le nom de la machine où il tourne (`hostname()` de Node.js) : dans un conteneur, c'est l'identifiant du conteneur, différent pour chaque exemplaire. Dans `kong.yml`, il remplace l'adresse de la gateway par son nom de service, `gateway`. Enfin il fait passer l'outil `tools/complete-rides.sh` par Kong, avec la clé de l'appli passager : la gateway ne sera plus joignable directement.
+**Quatre réglages pour le réseau Compose.** Dans `libs/contracts/src/index.ts`, l'adresse de Kafka se lit maintenant dans la variable `KAFKA_BROKERS` :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && sed -i.bak "s|brokers: \['127.0.0.1:28730'\],|brokers: (process.env.KAFKA_BROKERS ?? '127.0.0.1:28730').split(','),|" libs/contracts/src/index.ts && rm libs/contracts/src/index.ts.bak
-cat > apps/pricing/src/pricing.controller.ts <<'EOF'
+```
+
+> 🔍 **Comprendre la commande**
+>
+> | Morceau | Rôle |
+> |---|---|
+> | `sed -i.bak "s\|avant\|après\|" fichier` | remplacer `avant` par `après` dans le fichier, en gardant une copie `.bak` (la forme `-i.bak` marche sous macOS comme sous Linux) |
+> | `\|` | le séparateur du remplacement, à la place du `/` habituel, qui gênerait dans une adresse comme `http://gateway:28700`, plus bas |
+> | `\[`, `\]` | des crochets à prendre tels quels, pas comme un motif |
+> | `rm ….bak` | supprimer la copie une fois le remplacement fait |
+
+Pour savoir en 05.5 quel exemplaire a répondu, `apps/pricing/src/pricing.controller.ts` écrit maintenant dans le journal, à la place du port, le nom de la machine où `pricing` tourne (`hostname()` de Node.js). Dans un conteneur, c'est l'identifiant du conteneur, différent pour chaque exemplaire :
+
+```exec
+cd ~/byte-layers/microservices/hopla && cat > apps/pricing/src/pricing.controller.ts <<'EOF'
 import { hostname } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Controller, Logger } from '@nestjs/common';
@@ -200,8 +247,18 @@ export class PricingController {
   }
 }
 EOF
-sed -i.bak 's|url: http://host.docker.internal:28700|url: http://gateway:28700|' ops/kong/kong.yml && rm ops/kong/kong.yml.bak
-cat > tools/complete-rides.sh <<'EOF'
+```
+
+Dans `ops/kong/kong.yml`, la même commande `sed` remplace l'adresse de la gateway par son nom de service, `gateway` :
+
+```exec
+cd ~/byte-layers/microservices/hopla && sed -i.bak 's|url: http://host.docker.internal:28700|url: http://gateway:28700|' ops/kong/kong.yml && rm ops/kong/kong.yml.bak
+```
+
+La gateway ne sera plus joignable directement : l'outil `tools/complete-rides.sh` passe par Kong, avec la clé de l'appli passager :
+
+```exec
+cd ~/byte-layers/microservices/hopla && cat > tools/complete-rides.sh <<'EOF'
 #!/bin/sh
 # Crée puis termine N courses par Kong (une par défaut), et affiche le temps de chaque fin de course.
 # Usage : sh tools/complete-rides.sh [N]
@@ -216,20 +273,11 @@ done
 EOF
 ```
 
-> 🔍 **Comprendre la commande**
->
-> | Morceau | Rôle |
-> |---|---|
-> | `sed -i.bak "s\|avant\|après\|" fichier` | remplacer `avant` par `après` dans le fichier, en gardant une copie `.bak` (la forme `-i.bak` marche sous macOS comme sous Linux) |
-> | `\|` | le séparateur du remplacement, à la place de `/` qui apparaît dans les adresses |
-> | `\[`, `\]` | des crochets à prendre tels quels, pas comme un motif |
-> | `rm ….bak` | supprimer la copie une fois le remplacement fait |
-
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
-[ -d libs/registry ] && { echo "libs/registry existe encore : relancez le premier bloc de cette section."; exit 1; }
-grep -q 'KAFKA_BROKERS' libs/contracts/src/index.ts || { echo "libs/contracts/src/index.ts ne lit pas KAFKA_BROKERS : relancez le second bloc."; exit 1; }
-grep -q 'http://gateway:28700' ops/kong/kong.yml || { echo "kong.yml ne joint pas la gateway par son nom : relancez le second bloc."; exit 1; }
+[ -d libs/registry ] && { echo "libs/registry existe encore : relancez le bloc qui la supprime."; exit 1; }
+grep -q 'KAFKA_BROKERS' libs/contracts/src/index.ts || { echo "libs/contracts/src/index.ts ne lit pas KAFKA_BROKERS : relancez le bloc qui modifie ce fichier."; exit 1; }
+grep -q 'http://gateway:28700' ops/kong/kong.yml || { echo "kong.yml ne joint pas la gateway par son nom : relancez le bloc qui modifie ce fichier."; exit 1; }
 npx tsc --noEmit -p tsconfig.json || { echo "Le projet ne compile pas : lisez les erreurs ci-dessus."; exit 1; }
 echo "Le code est prêt pour les conteneurs."
 ```
@@ -240,7 +288,7 @@ echo "Le code est prêt pour les conteneurs."
 
 Une image contient tout ce qu'il faut pour lancer un service : Node.js, les dépendances, le code construit. On va d'abord écrire celle de `pricing`, qui servira de **modèle** aux autres, et la lancer seule.
 
-Le fichier `.dockerignore` dit ce que Docker ne doit pas copier dans l'image : les dépendances installées sur votre machine, le code déjà construit, l'historique Git. Le `Dockerfile` décrit l'image en **deux étapes** (*multi-stage*) :
+Le fichier `.dockerignore` liste ce que Docker ne doit pas copier dans l'image, c'est-à-dire les dépendances installées sur votre machine, le code déjà construit et l'historique Git :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && cat > .dockerignore <<'EOF'
@@ -248,7 +296,12 @@ node_modules
 dist
 .git
 EOF
-cat > Dockerfile <<'EOF'
+```
+
+Le `Dockerfile` décrit l'image en **deux étapes** (*multi-stage*) :
+
+```exec
+cd ~/byte-layers/microservices/hopla && cat > Dockerfile <<'EOF'
 # L'image de pricing : docker build -t hopla/pricing .
 # 1. Construire : toutes les dépendances, puis le code d'un seul service.
 FROM node:24.24-alpine AS build
