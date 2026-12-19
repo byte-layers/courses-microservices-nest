@@ -1284,7 +1284,7 @@ node -e "process.exit(Number('$2') < 3 ? 0 : 1)" || { echo "504 au bout de $2 s 
 echo "rides coupe l'attente au bout de $2 s."
 ```
 
-Le délai protège `rides` d'une attente sans fin, mais la course n'aboutit pas pour autant. On sait traiter ce problème de plusieurs façons, et la suite du lab en montre deux. Ne pas faire attendre le client pour ce qui peut se faire plus tard, avec une file de messages : c'est l'étape 01. Lancer plusieurs exemplaires d'un service et les trouver sans adresse écrite en dur : ce sont les étapes 04 et 05.
+Le délai protège `rides` d'une attente sans fin, mais la course n'aboutit pas pour autant. On sait traiter ce problème de plusieurs façons, et la suite du lab en montre deux. Ne pas faire attendre le client pour ce qui peut se faire plus tard, avec une file de messages : c'est l'étape 01. Lancer plusieurs exemplaires d'un service et les trouver sans adresse écrite en dur : ce sont les étapes 04 et 07.
 
 > 💡 **Remarque.** D'autres protections existent, que vous croiserez en entreprise : le **retry avec backoff** (réessayer, en attendant un peu plus à chaque fois), et le **circuit breaker**, ou disjoncteur, qui cesse d'appeler un service en échec pendant un moment pour le laisser se rétablir. Le bit [« Synchrone ou asynchrone »](https://byte-layers.com/fr/bits/sync-async-communication) les présente, avec une simulation où l'on règle le délai et les tentatives.
 

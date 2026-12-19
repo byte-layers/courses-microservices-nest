@@ -217,7 +217,7 @@ EOF
 cd ~/byte-layers/microservices/hopla || exit 1
 [ -f libs/registry/src/consul.ts ] || { echo "libs/registry/src/consul.ts n'existe pas : relancez les blocs de cette section."; exit 1; }
 grep -q '"@hopla/registry"' tsconfig.json || { echo "tsconfig.json ne déclare pas @hopla/registry : relancez npx nest g lib registry --prefix @hopla."; exit 1; }
-npx tsc --noEmit -p tsconfig.json || { echo "Le projet ne compile pas : lisez les erreurs ci-dessus."; exit 1; }
+npx tsc --noEmit -p libs/registry/tsconfig.lib.json || { echo "Le projet ne compile pas : lisez les erreurs ci-dessus."; exit 1; }
 echo "La bibliothèque @hopla/registry est prête."
 ```
 
@@ -307,6 +307,8 @@ EOF
 Dans le terminal de `pricing`, arrêtez-le (Ctrl+C) et relancez-le avec ce fichier :
 
 ```exec
+label: "pricing (laisser tourner)"
+---
 cd ~/byte-layers/microservices/hopla && npx nest start pricing --watch --env-file config/local.env
 ```
 
@@ -317,10 +319,12 @@ cd ~/byte-layers/microservices/hopla && npx nest start pricing --watch --env-fil
 > | `--watch` | reconstruire `pricing` à chaque fichier modifié ; une bibliothèque ajoutée au projet, ici `@hopla/registry`, n'est vue qu'au démarrage, d'où la relance |
 > | `--env-file config/local.env` | donner au service les variables du fichier ; une variable écrite devant la commande l'emporte sur le fichier |
 
-Au démarrage, `pricing` affiche `Consul : http://127.0.0.1:28750` : c'est le fichier, pas le code, qui lui dit que Consul existe. Dans l'interface de Consul, un service `pricing` apparaît, avec **1 instance**. Ouvrez maintenant un **nouveau terminal** et lancez un second exemplaire sur le port 28713, avec la variable d'environnement `PRICING_PORT`, que `main.ts` lit pour choisir son port :
+Au démarrage, `pricing` affiche `Consul : http://127.0.0.1:28750` : c'est le fichier, pas le code, qui lui dit que Consul existe. Dans l'interface de Consul, un service `pricing` apparaît, avec **1 instance**. Ouvrez maintenant un **nouveau terminal** et lancez un second exemplaire sur le port 28713, avec la variable d'environnement `PRICING_PORT`, que `main.ts` lit pour choisir son port. Comme à l'étape 01, il part du code déjà compilé dans `dist/apps/pricing` ; `node` a la même option `--env-file` :
 
 ```exec
-cd ~/byte-layers/microservices/hopla && PRICING_PORT=28713 npx nest start pricing --watch --env-file config/local.env
+label: "pricing, exemplaire 2 (laisser tourner)"
+---
+cd ~/byte-layers/microservices/hopla && PRICING_PORT=28713 node --env-file=config/local.env dist/apps/pricing/main.js
 ```
 
 Le service `pricing` a maintenant **2 instances**, chacune marquée **All checks passing** : son health check TTL reçoit bien le signal de vie.
@@ -347,7 +351,10 @@ cd ~/byte-layers/microservices/hopla && sed -i.bak "s|brokers: \['127.0.0.1:2873
 > | `rm ….bak` | supprimer la copie une fois le remplacement fait |
 
 ```verify
-n=$(curl -s 'http://127.0.0.1:28750/v1/health/service/pricing?passing' | grep -o '"ID": *"pricing-287[0-9]*"' | sort -u | wc -l | tr -d ' ')
+for i in $(seq 1 15); do # le premier pricing redémarre après chaque fichier modifié
+  n=$(curl -s 'http://127.0.0.1:28750/v1/health/service/pricing?passing' | grep -o '"ID": *"pricing-287[0-9]*"' | sort -u | wc -l | tr -d ' ')
+  [ "$n" = 2 ] && break; sleep 1
+done
 [ "$n" = 2 ] || { echo "Consul connaît $n exemplaire(s) de pricing en bonne santé, on en attend 2 : les deux pricing ont-ils été lancés avec --env-file config/local.env, et le second avec PRICING_PORT=28713 ?"; exit 1; }
 grep -q 'KAFKA_BROKERS' ~/byte-layers/microservices/hopla/libs/contracts/src/index.ts || { echo "libs/contracts/src/index.ts ne lit pas KAFKA_BROKERS : relancez le bloc sed."; exit 1; }
 echo "Deux exemplaires de pricing sont inscrits et en bonne santé."
@@ -357,7 +364,7 @@ echo "Deux exemplaires de pricing sont inscrits et en bonne santé."
 
 <!-- goal: connect, observe -->
 
-`rides` ne doit plus appeler une adresse fixe, mais demander à Consul les exemplaires de `pricing` en bonne santé, et en choisir un **à tour de rôle**. Trois fichiers sont à écrire. D'ici au dernier, le terminal de `rides` peut afficher des erreurs : c'est normal, vous relancerez `rides` après le troisième.
+`rides` ne doit plus appeler une adresse fixe, mais demander à Consul les exemplaires de `pricing` en bonne santé, et en choisir un **à tour de rôle**. Trois fichiers changent, un bloc pour chacun. D'ici au dernier, le terminal de `rides` peut afficher des erreurs : c'est normal, vous relancerez `rides` après le troisième.
 
 Un nouveau fichier, `apps/rides/src/pricing.client.ts`, trouve un exemplaire de `pricing` :
 
@@ -514,6 +521,8 @@ EOF
 `rides` tourne en `--watch`, mais il utilise maintenant la bibliothèque `@hopla/registry`, et `--watch` ne voit une bibliothèque ajoutée qu'au démarrage : arrêtez-le (Ctrl+C) et relancez-le dans son terminal, avec le fichier d'environnement :
 
 ```exec
+label: "rides (laisser tourner)"
+---
 cd ~/byte-layers/microservices/hopla && npx nest start rides --watch --env-file config/local.env
 ```
 
@@ -555,7 +564,7 @@ Les quatre courses sont créées, et seul le terminal de `pricing` 28712 affiche
 
 ### 🧪 Un arrêt brutal
 
-Un programme ne s'arrête pas toujours proprement : une panne, une machine qui tombe. Relancez le second exemplaire (la même commande, avec `PRICING_PORT=28713` et `--env-file config/local.env`, dans le terminal où il tournait), attendez qu'il soit inscrit, puis **tuez-le** sans lui laisser le temps de se désinscrire :
+Un programme ne s'arrête pas toujours proprement : une panne, une machine qui tombe. Relancez le second exemplaire (la même commande, dans le terminal où il tournait), attendez qu'il soit inscrit, puis **tuez-le** sans lui laisser le temps de se désinscrire :
 
 ```exec
 kill -9 $(lsof -ti tcp:28713 -sTCP:LISTEN)
@@ -585,8 +594,6 @@ Les premières secondes, une demande sur deux répond `503` : Consul donne encor
 ```
 
 Environ une minute plus tard, Consul l'efface tout à fait (`DeregisterCriticalServiceAfter`).
-
-Si vous avez utilisé `kill -9`, la CLI de Nest signale dans le terminal de ce second `pricing` que l'application s'est arrêtée, mais elle surveille toujours vos fichiers et la relancerait au prochain changement : faites-y Ctrl+C.
 
 > ⚖️ **Le délai de la découverte.** Pendant le TTL, le registre a un temps de retard sur la réalité. Un TTL plus court réduit cette fenêtre, au prix de signaux de vie plus fréquents. Dans un vrai système, le client ne compte pas que sur le registre : il **réessaie** sur un autre exemplaire quand un appel échoue. Ici aussi, `rides` interroge Consul à chaque appel, une requête de plus à chaque fois ; un client réel garde la liste en mémoire et la rafraîchit, par exemple avec les *blocking queries* de Consul, qui répondent dès que la liste change.
 
@@ -694,12 +701,16 @@ echo "rides est inscrit dans Consul."
 Le code prévoit deux cas, vous n'en avez vu qu'un. Pour voir la différence, il faut deux exemplaires : relancez le second `pricing` dans son terminal.
 
 ```exec
-cd ~/byte-layers/microservices/hopla && PRICING_PORT=28713 npx nest start pricing --watch --env-file config/local.env
+label: "pricing, exemplaire 2 (laisser tourner)"
+---
+cd ~/byte-layers/microservices/hopla && PRICING_PORT=28713 node --env-file=config/local.env dist/apps/pricing/main.js
 ```
 
 Dans le terminal de `rides`, arrêtez-le (Ctrl+C) et relancez-le **sans** le fichier d'environnement :
 
 ```exec
+label: "rides (laisser tourner)"
+---
 cd ~/byte-layers/microservices/hopla && npx nest start rides --watch
 ```
 
@@ -714,6 +725,8 @@ Deux `pricing` tournent, mais les quatre estimations arrivent dans le terminal d
 Remettez `rides` dans le premier cas : Ctrl+C, puis la commande avec le fichier. Arrêtez aussi le second `pricing` (Ctrl+C), un seul suffit pour la suite.
 
 ```exec
+label: "rides (laisser tourner)"
+---
 cd ~/byte-layers/microservices/hopla && npx nest start rides --watch --env-file config/local.env
 ```
 
@@ -735,7 +748,7 @@ Enregistrez votre travail :
 cd ~/byte-layers/microservices/hopla && git add -A && git -c user.name=Lab -c user.email=lab@example.com commit -q -m "Étape 04 : découverte de services avec Consul"
 ```
 
-Consul est en mode développement : à chaque redémarrage (`docker compose up -d` après un `stop`), il repart vide, et chaque service s'inscrit de nouveau en démarrant.
+Consul est en mode développement : à chaque redémarrage (`docker compose up -d` après un `stop`), il repart vide. Un service ne s'inscrit qu'au démarrage : relancez alors `pricing` et `rides` après Consul, sinon `rides` ne trouve plus personne et répond `503`.
 
 ## Récap
 

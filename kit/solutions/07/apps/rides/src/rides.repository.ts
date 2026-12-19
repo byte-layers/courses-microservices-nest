@@ -10,7 +10,7 @@ export class RidesRepository implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     await this.pool.query(`
       CREATE TABLE IF NOT EXISTS rides (
-        id           uuid PRIMARY KEY,
+        id           text PRIMARY KEY,
         rider_id     text NOT NULL,
         pickup       text NOT NULL,
         dropoff      text NOT NULL,

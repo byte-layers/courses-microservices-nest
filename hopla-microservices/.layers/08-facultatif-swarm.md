@@ -122,7 +122,7 @@ services:
     volumes:
       - pg-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 5s
       retries: 10
 
@@ -284,7 +284,7 @@ echo "compose.swarm.yaml décrit toute la pile."
 Déployez la pile sous le nom `hopla-swarm`. Chaque service prend ce nom en préfixe (`hopla-swarm_pricing`) ; à l'intérieur de la pile, les services se joignent toujours par leur nom court (`pricing`, `kafka`), comme sous Compose. Le bloc attend ensuite que chaque service ait tous ses exemplaires (une à deux minutes) :
 
 ```exec
-cd ~/byte-layers/microservices/hopla && docker stack deploy -c compose.swarm.yaml hopla-swarm && n=0 && until [ -z "$(docker service ls --filter name=hopla-swarm --format '{{.Name}} {{.Replicas}}' | grep -v completed | awk '{split($2, r, "/"); if (r[1] != r[2]) print}')" ] || [ $n -ge 100 ]; do n=$((n+1)); sleep 3; done; docker service ls --filter name=hopla-swarm
+cd ~/byte-layers/microservices/hopla && docker stack deploy -c compose.swarm.yaml hopla-swarm && n=0 && until [ -z "$(docker service ls --filter name=hopla-swarm --format '{{.Name}} {{.Replicas}}' | grep -v '(1/1 completed)' | awk '{split($2, r, "/"); if (r[1] != r[2]) print}')" ] || [ $n -ge 100 ]; do n=$((n+1)); sleep 3; done; docker service ls --filter name=hopla-swarm
 ```
 
 > 🔍 **Comprendre la commande**
@@ -293,7 +293,7 @@ cd ~/byte-layers/microservices/hopla && docker stack deploy -c compose.swarm.yam
 > |---|---|
 > | `docker stack deploy -c compose.swarm.yaml hopla-swarm` | créer ou mettre à jour la pile `hopla-swarm` d'après le fichier |
 > | `docker service ls --format '{{.Name}} {{.Replicas}}'` | chaque service et ses exemplaires, `prêts/voulus` (`2/2`) |
-> | `grep -v completed \| awk '…'` | garder les services dont les deux nombres diffèrent, sauf la tâche ponctuelle terminée (`completed`) |
+> | `grep -v '(1/1 completed)' \| awk '…'` | garder les services dont les deux nombres diffèrent, sauf la tâche ponctuelle terminée |
 > | `until [ -z "$(…)" ] \|\| [ $n -ge 100 ]; do n=$((n+1)); sleep 3; done` | recommencer toutes les 3 secondes jusqu'à ce que cette liste soit vide, cinq minutes au plus : un service qui ne démarre jamais reste alors affiché avec `0/1`, à examiner avec `docker service ps --no-trunc` |
 
 La colonne `REPLICAS` indique `2/2` pour `pricing`, `1/1` pour les autres, et `0/1 (1/1 completed)` pour `kafka-init`, qui a fini son travail.
@@ -320,7 +320,7 @@ u=$(docker service inspect hopla-swarm_pricing --format '{{.Spec.UpdateConfig.Pa
 echo "La pile hopla-swarm tourne, pricing en deux exemplaires."
 ```
 
-## 08.5 - Tuer l'exemplaire de pricing qui répond 🧪
+## 08.5 - 🧪 Tuer l'exemplaire de pricing qui répond
 
 <!-- goal: observe -->
 
@@ -370,14 +370,18 @@ docker service ps hopla-swarm_pricing --format '{{.Error}}' | grep -q '137' || {
 echo "Swarm a remplacé l'exemplaire tué."
 ```
 
-## 08.6 - Mettre à jour pricing pendant que des courses passent 🧪
+## 08.6 - 🧪 Mettre à jour pricing pendant que des courses passent
 
 <!-- goal: observe -->
 
-🧪 `docker service update --force` relance tous les exemplaires d'un service, même sans nouvelle image, comme le ferait une nouvelle version. Le bloc lance cette mise à jour en arrière-plan, fait passer dix courses pendant qu'elle se déroule, puis attend sa fin :
+`docker service update --force` relance tous les exemplaires d'un service, même sans nouvelle image, comme le ferait une nouvelle version. Le bloc lance cette mise à jour en arrière-plan, fait passer des courses tant qu'elle n'est pas finie, puis compte les réponses par code :
 
 ```exec
-cd ~/byte-layers/microservices/hopla && docker service update --force --detach=false hopla-swarm_pricing > /tmp/hopla-update.log 2>&1 & sleep 2; cd ~/byte-layers/microservices/hopla && sh tools/complete-rides.sh 10; wait; tail -1 /tmp/hopla-update.log
+cd ~/byte-layers/microservices/hopla
+docker service update --force --detach=false hopla-swarm_pricing > /tmp/hopla-update.log 2>&1 &
+UPDATE=$!
+while kill -0 $UPDATE 2>/dev/null; do sh tools/complete-rides.sh; done | grep -o 'terminée : [0-9]*' | sort | uniq -c
+tail -1 /tmp/hopla-update.log
 ```
 
 > 🔍 **Comprendre la commande**
@@ -386,10 +390,11 @@ cd ~/byte-layers/microservices/hopla && docker service update --force --detach=f
 > |---|---|
 > | `… > /tmp/hopla-update.log 2>&1 &` | lancer la mise à jour en arrière-plan (`&`), sa sortie et ses erreurs (`2>&1`) dans un fichier, pour que le terminal reste aux courses |
 > | `--detach=false` | ne rendre la main qu'une fois la mise à jour finie |
-> | `sleep 2; … complete-rides.sh 10` | laisser la mise à jour commencer, puis faire passer dix courses |
-> | `wait; tail -1 /tmp/hopla-update.log` | attendre la fin de la commande d'arrière-plan, puis afficher sa dernière ligne |
+> | `UPDATE=$!`, puis `while kill -0 $UPDATE …; do …; done` | retenir le numéro de la commande d'arrière-plan, et recommencer tant qu'elle tourne (`kill -0` n'arrête rien, il dit si le programme existe encore) |
+| `grep -o 'terminée : [0-9]*' \| sort \| uniq -c` | garder le code de chaque réponse, et compter les réponses par code |
+> | `tail -1 /tmp/hopla-update.log` | afficher la dernière ligne de la mise à jour |
 
-Les dix courses répondent `201`, et la mise à jour finit par « Service hopla-swarm_pricing converged ». La mise à jour progressive demandée dans `compose.swarm.yaml` y est pour beaucoup : avec `parallelism: 1`, Swarm ne remplace qu'un exemplaire à la fois, et l'autre continue de répondre ; avec `order: start-first`, il démarre le nouvel exemplaire et attend qu'il soit sain (son `healthcheck`) avant d'arrêter l'ancien. Ce second réglage compte surtout pour un service à un seul exemplaire, qui sans lui resterait un moment sans personne pour répondre. Une requête en cours sur l'exemplaire arrêté pourrait encore échouer ; ici, aucune des dix.
+Toutes les courses répondent `201`, et la dernière ligne annonce que le service a convergé (*converged*) : ses exemplaires sont dans l'état demandé. La mise à jour progressive demandée dans `compose.swarm.yaml` y est pour beaucoup : avec `parallelism: 1`, Swarm ne remplace qu'un exemplaire à la fois, et l'autre continue de répondre ; avec `order: start-first`, il démarre le nouvel exemplaire et attend qu'il soit sain (son `healthcheck`) avant d'arrêter l'ancien. Ce second réglage compte surtout pour un service à un seul exemplaire, qui sans lui resterait un moment sans personne pour répondre. Une requête en cours sur l'exemplaire arrêté pourrait encore échouer : vous verriez alors une seconde ligne, avec un autre code.
 
 > 💡 **Changer le nombre d'exemplaires** : `docker service scale hopla-swarm_pricing=3`. Mais le fichier reste la référence : le prochain `docker stack deploy` remet `replicas: 2`. Pour revenir à la version d'avant une mise à jour : `docker service rollback hopla-swarm_pricing`.
 
@@ -415,7 +420,7 @@ cd ~/byte-layers/microservices/hopla && git add -A && git -c user.name=Lab -c us
 Retirez la pile, puis les volumes de la pile une fois tous ses conteneurs arrêtés. Si c'est le bloc du début de l'étape qui a activé Swarm, le bloc suivant le désactive (`docker swarm leave --force`) ; si Swarm était actif avant l'étape, il n'y touche pas :
 
 ```exec
-cd ~/byte-layers/microservices/hopla && docker stack rm hopla-swarm && until [ -z "$(docker ps -aq -f label=com.docker.stack.namespace=hopla-swarm)" ]; do sleep 2; done; for v in $(docker volume ls -q -f name=hopla-swarm_); do until docker volume rm $v >/dev/null 2>&1; do sleep 2; done; done; if [ -e .swarm-created ]; then docker swarm leave --force && rm .swarm-created; fi; docker stack ls
+cd ~/byte-layers/microservices/hopla && docker stack rm hopla-swarm && until [ -z "$(docker ps -aq -f label=com.docker.stack.namespace=hopla-swarm)" ]; do sleep 2; done; for v in $(docker volume ls -q -f name=hopla-swarm_); do until docker volume rm $v >/dev/null 2>&1; do sleep 2; done; done; if [ -e .swarm-created ]; then docker swarm leave --force && rm .swarm-created; fi
 ```
 
 L'application Compose de l'étape 07 se relance avec `docker compose up -d --wait`, et retrouve ses données : l'arrêt du début de l'étape, `docker compose down` sans `-v`, a gardé ses volumes.

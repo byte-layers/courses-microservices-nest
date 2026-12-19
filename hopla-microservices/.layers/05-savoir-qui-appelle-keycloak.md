@@ -219,10 +219,10 @@ Le champ s'appelle `public_key`. Pour n'afficher que lui : `curl -s http://127.0
 ```
 ````
 
-Kong lit `kong.yml` au démarrage : redémarrez-le, puis attendez qu'il réponde de nouveau, quelques secondes.
+Demandez à Kong de relire son fichier, sans redémarrer le conteneur :
 
 ```exec
-cd ~/byte-layers/microservices/hopla && docker compose restart kong && until curl -s -o /dev/null http://127.0.0.1:28740; do sleep 1; done && echo "Kong répond"
+cd ~/byte-layers/microservices/hopla && docker compose exec -T kong kong reload
 ```
 
 🧪 Demandez une course avec la clé de l'appli passager, mais **sans jeton** :
@@ -420,7 +420,7 @@ export class RidesController {
 ```
 ````
 
-Rejouez la tentative d'`alice` :
+Attendez que la gateway ait redémarré dans son terminal, puis rejouez la tentative d'`alice` :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && A=$(sh tools/token.sh alice)
@@ -452,7 +452,7 @@ echo "Le passager demande, le chauffeur termine."
 
 📖 [Les gardes de Nest](https://docs.nestjs.com/guards).
 
-## 05.5 - Modifier le jeton 🧪
+## 05.5 - 🧪 Modifier le jeton
 
 <!-- goal: observe -->
 

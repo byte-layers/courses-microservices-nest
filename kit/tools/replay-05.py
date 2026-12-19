@@ -12,7 +12,7 @@ tries = []
 def before(num, n, body):
     if 'git clone' in body: print('   (banc) clone sauté : le dépôt du cours est relié à ~/byte-layers/microservices/course'); return 'skip'
     if 'up -d keycloak' in body: b.copy('compose.yaml', 'ajoute le service keycloak')
-    if 'restart kong' in body: b.copy('ops/kong/kong.yml', 'ajoute le plugin jwt et le consumer, colle la clé publique')
+    if 'kong reload' in body: b.copy('ops/kong/kong.yml', 'ajoute le plugin jwt et le consumer, colle la clé publique')
     if num == '05.4' and '/complete' in body and len(tries) == 1 and '<<' not in body:
         b.copy('apps/gateway/src/rides.controller.ts', "écrit @Roles('driver')"); time.sleep(8)
 

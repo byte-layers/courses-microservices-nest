@@ -27,6 +27,6 @@ def after(num, n, body, out):
         o = b.sh('docker compose logs rides pricing', cwd=b.hopla)[1]; b.check('journal : sans Consul', o.count('sans Consul : adresse fixe') >= 2, o)
     if 'lookup' in body: b.check('trois adresses', out.count('address') == 3, out)
     if 'for i in 1 2 3 4 5 6' in body: b.check('six 201', out.split() == ['201'] * 6, out)
-    if num == '07.5' and 'grep estimation' in body: b.check(f'un seul exemplaire ({who(out)})', len(who(out)) == 1 and ('tail' not in body or 'pricing-1' not in who(out)), out)
+    if num == '07.5' and 'grep estimation' in body: b.check(f'un seul exemplaire ({who(out)})', len(who(out)) == 1 and ('hopla-debut' not in body or 'pricing-1' not in who(out)), out)
 
 b.run('07-tout-en-conteneurs.md', 'Étape 07', before, after, optional=('07.8',))

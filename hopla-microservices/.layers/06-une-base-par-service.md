@@ -29,7 +29,7 @@ Un seul serveur PostgreSQL porte ici les deux bases relationnelles, chacune avec
 
 **Cette étape est donnée** : les bases et le code sont fournis. Vous les lancez, et vous vérifiez par des expériences (🧪) ce qu'ils changent ; une seule requête SQL est à compléter vous-même, en 06.6.
 
-Vous partez de votre projet de fin d'étape 05. Pour repartir de l'état fourni : `sh ~/byte-layers/microservices/course/kit/catch-up.sh 05` (voir l'introduction du lab). Les conteneurs tournent (`docker compose up -d`), et trois services, chacun dans son terminal :
+Vous partez de votre projet de fin d'étape 05. Pour repartir de l'état fourni : `sh ~/byte-layers/microservices/course/kit/catch-up.sh 05` (voir l'introduction du lab). Lancez d'abord les conteneurs (`docker compose up -d`), puis trois services, chacun dans son terminal :
 
 | Terminal | Commande |
 |---|---|
@@ -37,9 +37,9 @@ Vous partez de votre projet de fin d'étape 05. Pour repartir de l'état fourni 
 | `rides` | `npx nest start rides --env-file config/local.env` |
 | `gateway` | `npx nest start gateway` |
 
-Pas de `--watch` ici : vous relancerez chaque service une fois son code écrit, et votre machine a moins à faire. `invoicing` et `analytics` se lancent plus loin. Sur un Kafka neuf, recréez le topic avec le bloc de la section 02.2.
+Pas de `--watch` ici : vous relancerez chaque service une fois son code écrit, et votre machine a moins à faire. `invoicing` et `analytics` se lancent plus loin : s'ils tournent encore depuis une étape précédente, comme `notifications`, arrêtez-les (Ctrl+C). Un ancien `invoicing` resté ouvert prendrait une partie des factures sans les écrire dans la base. Sur un Kafka neuf, recréez le topic avec le bloc de la section 02.2.
 
-## 06.1 - Perdre une course en redémarrant rides 🧪
+## 06.1 - 🧪 Perdre une course en redémarrant rides
 
 <!-- goal: observe -->
 
@@ -54,6 +54,8 @@ echo "course $(cat /tmp/hopla-ride)"
 Dans le terminal de `rides`, arrêtez-le (Ctrl+C) et relancez-le :
 
 ```exec
+label: "rides (laisser tourner)"
+---
 cd ~/byte-layers/microservices/hopla && npx nest start rides --env-file config/local.env
 ```
 
@@ -68,7 +70,7 @@ curl -s -w ' %{http_code}\n' http://127.0.0.1:28740/rides/$(cat /tmp/hopla-ride)
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
-[ -s /tmp/hopla-ride ] || { echo "Aucune course notée : relancez le premier bloc de la section."; exit 1; }
+grep -qE '^[0-9a-f-]{36}$' /tmp/hopla-ride || { echo "Aucune course notée : relancez le premier bloc de la section."; exit 1; }
 A=$(sh tools/token.sh alice)
 code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:28740/rides/$(cat /tmp/hopla-ride) -H 'apikey: passenger-app-key' -H "authorization: Bearer $A")
 [ "$code" = 404 ] || { echo "La course demandée répond $code au lieu de 404 : avez-vous redémarré rides ?"; exit 1; }
@@ -184,7 +186,7 @@ services:
       - pg-data:/var/lib/postgresql
       - ./ops/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 5s
       retries: 10
 
@@ -265,7 +267,7 @@ export class RidesRepository implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     await this.pool.query(`
       CREATE TABLE IF NOT EXISTS rides (
-        id           uuid PRIMARY KEY,
+        id           text PRIMARY KEY,
         rider_id     text NOT NULL,
         pickup       text NOT NULL,
         dropoff      text NOT NULL,
@@ -391,6 +393,8 @@ function pricingFailure(err: unknown) {
 EOF
 ```
 
+> ⚖️ **Deux écritures, pas de transaction commune.** `complete` met à jour la base, puis publie l'événement dans Kafka. Si `rides` s'arrête entre les deux, la course est terminée et ne sera jamais facturée. Le motif *transactional outbox* règle ce cas : l'événement s'écrit dans une table de la même base, dans la même transaction que la course, et un programme à part le publie ensuite dans Kafka. Le lab ne le met pas en place.
+
 Le contrôleur, `apps/rides/src/rides.controller.ts`, renvoie lui aussi des `Promise` :
 
 ```exec
@@ -466,6 +470,8 @@ EOF
 `DATABASE_URL` contient l'utilisateur, le mot de passe, l'adresse et le nom de la base : `postgres://<utilisateur>:<mot de passe>@<hôte>:<port>/<base>`. Arrêtez `rides` (Ctrl+C) et relancez-le avec les deux fichiers :
 
 ```exec
+label: "rides (laisser tourner)"
+---
 cd ~/byte-layers/microservices/hopla && npx nest start rides --env-file config/local.env --env-file config/rides.env
 ```
 
@@ -473,7 +479,7 @@ cd ~/byte-layers/microservices/hopla && npx nest start rides --env-file config/l
 cd ~/byte-layers/microservices/hopla || exit 1
 grep -q 'RidesRepository' apps/rides/src/rides.module.ts || { echo "rides.module.ts ne déclare pas RidesRepository : relancez le bloc."; exit 1; }
 grep -q 'PricingClient' apps/rides/src/rides.module.ts || { echo "rides.module.ts ne déclare plus PricingClient : relancez le bloc."; exit 1; }
-npx tsc --noEmit -p tsconfig.json || { echo "Le projet ne compile pas : lisez les erreurs ci-dessus."; exit 1; }
+npx tsc --noEmit -p apps/rides/tsconfig.app.json || { echo "Le projet ne compile pas : lisez les erreurs ci-dessus."; exit 1; }
 docker compose exec -T postgres psql -U rides -d rides -tAc "select to_regclass('public.rides')" | grep -qx rides || { echo "La table rides n'existe pas : rides a-t-il été relancé avec --env-file config/rides.env ?"; exit 1; }
 echo "rides range ses courses dans PostgreSQL."
 ```
@@ -536,7 +542,7 @@ EOF
 
 La facturation est **idempotente** : traiter un événement deux fois a le même effet qu'une fois.
 
-Puisqu'un événement relu ne refacture rien, `invoicing` peut lire le topic depuis le début quand il n'a pas encore de position enregistrée, au lieu de commencer à la fin du topic et de manquer les courses terminées pendant qu'il rejoignait son groupe. Son `main.ts` reçoit l'option `subscribe: { fromBeginning: true }`, celle qu'`analytics` a déjà. Dans votre projet, elle ne change rien pour l'instant : le groupe `invoicing` a une position depuis l'étape 02, et il repart de là. Elle sert à un `invoicing` neuf, déployé sur un Kafka qui n'a encore aucune position enregistrée pour le groupe `invoicing` :
+Puisqu'un événement relu ne refacture rien, `invoicing` peut lire le topic depuis le début quand il n'a pas encore de position enregistrée, au lieu de commencer à la fin du topic et de manquer les courses terminées pendant qu'il rejoignait son groupe. Son `main.ts` reçoit l'option `subscribe: { fromBeginning: true }`, celle qu'`analytics` a déjà. Si votre `invoicing` a déjà lu le topic, il repart de sa position ; l'option sert à un `invoicing` neuf, sur un Kafka qui n'a encore aucune position enregistrée pour son groupe :
 
 ```exec
 cd ~/byte-layers/microservices/hopla && cat > apps/invoicing/src/main.ts <<'EOF'
@@ -571,6 +577,8 @@ EOF
 Lancez `invoicing` dans un nouveau terminal :
 
 ```exec
+label: "invoicing (laisser tourner)"
+---
 cd ~/byte-layers/microservices/hopla && npx nest start invoicing --env-file config/invoicing.env
 ```
 
@@ -652,17 +660,23 @@ EOF
 Lancez `analytics` dans un nouveau terminal :
 
 ```exec
+label: "analytics (laisser tourner)"
+---
 cd ~/byte-layers/microservices/hopla && npx nest start analytics --env-file config/local.env
 ```
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1
 grep -q 'upsert: true' apps/analytics/src/analytics.controller.ts || { echo "analytics.controller.ts n'utilise pas d'upsert : relancez le bloc."; exit 1; }
-npx tsc --noEmit -p tsconfig.json || { echo "Le projet ne compile pas."; exit 1; }
+npx tsc --noEmit -p apps/analytics/tsconfig.app.json || { echo "Le projet ne compile pas : lisez les erreurs ci-dessus."; exit 1; }
+for i in $(seq 1 20); do
+  docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9094 --describe --group analytics --state 2>/dev/null | grep -q Stable && break; sleep 1
+done
+[ "$i" -lt 20 ] || { echo "Le groupe analytics n'a pas de membre actif : avez-vous lancé analytics ? Lisez son terminal."; exit 1; }
 echo "analytics range ses courses dans MongoDB."
 ```
 
-## 06.6 - Relancer, puis redémarrer sans rien perdre 🧪
+## 06.6 - 🧪 Relancer, puis redémarrer sans rien perdre
 
 <!-- goal: run, observe -->
 
@@ -681,7 +695,7 @@ cd ~/byte-layers/microservices/hopla && docker compose exec postgres psql -U rid
 `invoicing` met deux secondes par facture. Attendez que sa base en compte au moins trois, puis affichez-les :
 
 ```exec
-cd ~/byte-layers/microservices/hopla && until [ "$(docker compose exec -T postgres psql -U invoicing -d invoicing -tAc 'select count(*) from invoices')" -ge 3 ]; do sleep 2; done && docker compose exec postgres psql -U invoicing -d invoicing -c 'select ride_id, price_cents from invoices'
+cd ~/byte-layers/microservices/hopla && for i in $(seq 1 15); do [ "$(docker compose exec -T postgres psql -U invoicing -d invoicing -tAc 'select count(*) from invoices')" -ge 3 ] && break; sleep 2; done; docker compose exec postgres psql -U invoicing -d invoicing -c 'select ride_id, price_cents from invoices'
 ```
 
 > 🔍 **Comprendre la commande**
@@ -689,7 +703,7 @@ cd ~/byte-layers/microservices/hopla && until [ "$(docker compose exec -T postgr
 > | Morceau | Rôle |
 > |---|---|
 > | `psql -U invoicing -d invoicing -tAc 'select count(*) from invoices'` | compter les factures ; `-tA` n'affiche que le nombre, sans en-tête ni cadre |
-> | `until [ "$(…)" -ge 3 ]; do sleep 2; done` | recommencer toutes les 2 secondes jusqu'à ce que ce nombre (`$(…)` : la sortie de la commande) soit supérieur ou égal à 3 ; si rien ne vient après une minute, Ctrl+C, puis lisez le terminal d'`invoicing` |
+> | `for i in $(seq 1 15); do [ "$(…)" -ge 3 ] && break; sleep 2; done` | regarder toutes les 2 secondes, 30 secondes au plus, si ce nombre (`$(…)` : la sortie de la commande) a atteint 3 ; s'il manque des factures, lisez le terminal d'`invoicing` |
 
 🧪 La base refuse-t-elle vraiment une seconde facture ? Essayez d'insérer à la main une copie de la première :
 
@@ -697,7 +711,13 @@ cd ~/byte-layers/microservices/hopla && until [ "$(docker compose exec -T postgr
 cd ~/byte-layers/microservices/hopla && docker compose exec postgres psql -U invoicing -d invoicing -c 'insert into invoices (ride_id, price_cents) select ride_id, price_cents from invoices limit 1'
 ```
 
-« duplicate key value violates unique constraint "invoices_pkey" » : la clé primaire refuse la ligne. Relancez la même commande en ajoutant, à la fin de la requête SQL, la clause qu'`invoicing` utilise pour ignorer ce conflit sans erreur. PostgreSQL doit répondre `INSERT 0 0` : aucune ligne insérée.
+« duplicate key value violates unique constraint "invoices_pkey" » : la clé primaire refuse la ligne.
+
+🚧 **À compléter** : relancez la même commande en ajoutant, à la fin de la requête SQL, la clause qu'`invoicing` utilise pour ignorer ce conflit sans erreur. PostgreSQL doit répondre `INSERT 0 0` : aucune ligne insérée.
+
+```hint
+La clause est dans la requête d'insertion de `apps/invoicing/src/invoicing.service.ts`, après les valeurs. Elle nomme la colonne de la clé primaire, `ride_id`.
+```
 
 ````solution
 La commande complète :
@@ -718,6 +738,8 @@ echo "course $(cat /tmp/hopla-ride)"
 Arrêtez `rides` (Ctrl+C) et relancez-le :
 
 ```exec
+label: "rides (laisser tourner)"
+---
 cd ~/byte-layers/microservices/hopla && npx nest start rides --env-file config/local.env --env-file config/rides.env
 ```
 
@@ -746,10 +768,12 @@ cd ~/byte-layers/microservices/hopla && docker compose exec kafka /opt/kafka/bin
 Relancez `analytics` : il relit le topic, une ligne par événement, et la dernière donne le nouveau total.
 
 ```exec
+label: "analytics (laisser tourner)"
+---
 cd ~/byte-layers/microservices/hopla && npx nest start analytics --env-file config/local.env
 ```
 
-Si vous avez terminé des courses avant cette étape, le total a augmenté : le topic garde toutes les courses terminées depuis l'étape 02, et MongoDB ne connaissait que celles de cette étape ; ce premier rejeu a rangé les anciennes. Si vous avez rattrapé l'étape 05 sans terminer de course, il n'a pas changé. Recommencez : notez le total, arrêtez `analytics`, remettez sa position au début, relancez-le.
+Si vous avez terminé des courses avant cette étape, le total a augmenté : le topic garde toutes les courses terminées depuis l'étape 02, et MongoDB ne connaissait que celles qu'`analytics` n'avait pas encore lues ; ce premier rejeu a rangé les autres. Si vous avez rattrapé l'étape 05 sans terminer de course, il n'a pas changé. Recommencez : notez le total, arrêtez `analytics`, remettez sa position au début, relancez-le.
 
 Cette fois, le total après le rejeu est le même qu'avant, en nombre de courses comme en chiffre d'affaires : chaque événement relu a retrouvé son document. Avec des totaux gardés en mémoire et additionnés à chaque message, ce rejeu les aurait comptés une seconde fois.
 
@@ -758,7 +782,7 @@ cd ~/byte-layers/microservices/hopla || exit 1
 n=$(docker compose exec -T postgres psql -U rides -d rides -tAc "select count(*) from rides where status = 'completed'")
 [ "${n:-0}" -ge 3 ] || { echo "La base de rides compte $n course(s) terminée(s), on en attend au moins 3 : relancez sh tools/complete-rides.sh 3."; exit 1; }
 f=$(docker compose exec -T postgres psql -U invoicing -d invoicing -tAc "select count(*) from invoices")
-[ "${f:-0}" -ge 3 ] || { echo "La base d'invoicing compte $f facture(s), on en attend au moins 3 : lisez le terminal d'invoicing"; exit 1; }
+[ "${f:-0}" -ge 3 ] || { echo "La base d'invoicing compte $f facture(s), on en attend au moins 3 : lisez le terminal d'invoicing."; exit 1; }
 m=$(docker compose exec -T mongo mongosh --quiet analytics --eval 'db.completed_rides.countDocuments()')
 k=$(docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9094 --topic ride-events --from-beginning --timeout-ms 8000 --property print.key=true --property print.value=false 2>/dev/null | grep -E '^[0-9a-f-]{36}$' | sort -u | wc -l | tr -d ' ')
 [ "$m" = "$k" ] || { echo "MongoDB compte $m course(s), le topic en contient $k : relancez le rejeu d'analytics."; exit 1; }

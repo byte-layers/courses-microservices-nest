@@ -5,7 +5,11 @@ description: "Construire une image par service avec un seul Dockerfile, décrire
 
 Jusqu'ici, les services de Hopla tournent sur votre machine, chacun dans son terminal, et seuls les outils tiers (Kafka, Kong, Consul, Keycloak, les bases) sont dans des conteneurs. En production, on ne lance pas six terminaux : chaque service est une **image** Docker, et une plateforme d'exécution de conteneurs démarre les conteneurs, les relance, en ajoute : ici **Docker Compose**, en production un orchestrateur comme Swarm ou Kubernetes.
 
-Cette plateforme fait aussi la **découverte de services**. Dans un réseau Compose, chaque service est joignable **par son nom** : `rides` appelle `pricing` à l'adresse `pricing`, et le **DNS de Docker** donne l'adresse du conteneur, ou de chaque exemplaire s'il y en a plusieurs. C'est la plateforme, et non plus chaque service, qui tient la liste des exemplaires : Consul n'a plus de raison d'être ici. Le code, lui, ne change pas : depuis l'étape 04, sans `CONSUL_URL`, `rides` appelle l'adresse que lui donne `PRICING_HOST`, et dans Compose cette adresse sera un **nom**, `pricing`. On parle de découverte **côté serveur** : sur Swarm ou Kubernetes, une seule adresse IP virtuelle, placée devant tous les exemplaires, choisit en plus l'exemplaire à chaque connexion ; Compose, lui, ne donne que les adresses des exemplaires, et on verra en 07.5 ce que ce manque change.
+Cette plateforme fait aussi la **découverte de services**. Dans un réseau Compose, chaque service est joignable **par son nom** : `rides` appelle `pricing` à l'adresse `pricing`, et le **DNS de Docker** donne l'adresse du conteneur, ou de chaque exemplaire s'il y en a plusieurs.
+
+C'est la plateforme, et non plus chaque service, qui tient la liste des exemplaires : Consul n'a plus de raison d'être ici. Le code, lui, ne change pas : depuis l'étape 04, sans `CONSUL_URL`, `rides` appelle l'adresse que lui donne `PRICING_HOST`, et dans Compose cette adresse sera un **nom**, `pricing`.
+
+On parle de découverte **côté serveur** : sur Swarm ou Kubernetes, une seule adresse IP virtuelle, placée devant tous les exemplaires, choisit en plus l'exemplaire à chaque connexion ; Compose, lui, ne donne que les adresses des exemplaires, et on verra en 07.5 ce que ce manque change.
 
 ```mermaid
 flowchart LR
@@ -255,7 +259,7 @@ services:
       - pg-data:/var/lib/postgresql
       - ./ops/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 5s
       retries: 10
 
@@ -452,10 +456,10 @@ Keycloak n'a pas de healthcheck, `--wait` ne l'attend donc pas. Attendez qu'il r
 until curl -sf -o /dev/null http://127.0.0.1:28760/realms/hopla; do sleep 2; done; echo "Keycloak est prêt"
 ```
 
-Demandez puis terminez une course **par Kong**, avec l'outil `tools/complete-rides.sh`, et lisez la fin du journal d'`invoicing` :
+Demandez puis terminez une course **par Kong**, avec l'outil `tools/complete-rides.sh`, puis attendez la facture dans le journal d'`invoicing`, trente secondes au plus :
 
 ```exec
-cd ~/byte-layers/microservices/hopla && sh tools/complete-rides.sh && sleep 3 && docker compose logs invoicing --tail 2
+cd ~/byte-layers/microservices/hopla && sh tools/complete-rides.sh && for i in $(seq 1 15); do docker compose logs invoicing | grep 'prête' && break; sleep 2; done
 ```
 
 `course … terminée : 201`, et le journal d'`invoicing` affiche sa facture : la chaîne qui va de Kong à `pricing` en passant par la gateway et `rides`, puis de `rides` à `invoicing` par Kafka, tourne entièrement dans des conteneurs. La gateway, elle, n'est plus joignable directement : `curl http://127.0.0.1:28700/rides/x` échoue. Le jeton falsifié de la section 05.5 n'a plus ce passage.
@@ -471,7 +475,7 @@ curl -s -o /dev/null --max-time 2 http://127.0.0.1:28700/rides/x && { echo "La g
 echo "Toute l'application tourne dans Compose, derrière Kong."
 ```
 
-## 07.5 - Lancer trois exemplaires de pricing 🧪
+## 07.5 - 🧪 Lancer trois exemplaires de pricing
 
 <!-- goal: observe -->
 
@@ -506,9 +510,10 @@ Compose commence chaque ligne du journal par le nom du conteneur : les six ligne
 docker stop hopla-pricing-1
 ```
 
-Redemandez six courses :
+Redemandez six courses. La première ligne note l'heure dans un fichier, pour ne lire ensuite que les journaux écrits après :
 
 ```exec
+date +%s > /tmp/hopla-debut
 cd ~/byte-layers/microservices/hopla && A=$(sh tools/token.sh alice)
 for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w '%{http_code} ' -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H "authorization: Bearer $A" -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}'; done; echo
 ```
@@ -516,10 +521,10 @@ for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w '%{http_code} ' -X POST http://
 Et relisez le journal des deux exemplaires qui restent :
 
 ```exec
-cd ~/byte-layers/microservices/hopla && docker compose logs pricing --since 60s | grep estimation | tail -6
+cd ~/byte-layers/microservices/hopla && docker compose logs pricing --since "$(cat /tmp/hopla-debut)" | grep estimation
 ```
 
-Six `201` : la connexion vers `pricing-1` s'est fermée avec lui, `rides` en a ouvert une autre, le DNS donne un exemplaire vivant, et les six dernières estimations viennent de `pricing-2` ou de `pricing-3`, d'un seul des deux.
+Six `201` : la connexion vers `pricing-1` s'est fermée avec lui, `rides` en a ouvert une autre, le DNS donne un exemplaire vivant, et les six estimations viennent de `pricing-2` ou de `pricing-3`, d'un seul des deux.
 
 > ⚖️ **Trouver n'est pas répartir.** Le DNS trouve les exemplaires, mais avec une connexion gardée ouverte, un seul travaille. Pour répartir la charge, il faut répartir **les appels**, pas les connexions : un répartiteur devant les exemplaires, ou un protocole où chaque requête peut partir ailleurs (HTTP, gRPC avec un répartiteur côté client). Le tourniquet de l'étape 04, dans `rides`, répartissait les appels de cette façon : un exemplaire différent à chaque appel.
 
@@ -617,6 +622,8 @@ cd ~/byte-layers/microservices/hopla && docker compose -f compose.yaml -f compos
 Suivez son journal dans un terminal :
 
 ```exec
+label: "journal de pricing (laisser tourner)"
+---
 cd ~/byte-layers/microservices/hopla && docker compose logs -f pricing
 ```
 

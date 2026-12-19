@@ -9,7 +9,7 @@ b = Bench('04', '03'); b.infra()
 for s in ('pricing', 'rides', 'gateway'): b.start(s, f'npx nest start {s} --watch')
 CAPTURES = os.environ.get('HOPLA_CAPTURES')
 RIDES = 'npx nest start rides --watch --env-file config/local.env'
-PRICING2 = 'PRICING_PORT=28713 npx nest start pricing --watch --env-file config/local.env'
+PRICING2 = 'PRICING_PORT=28713 node --env-file=config/local.env dist/apps/pricing/main.js'
 mark = {}
 
 def capture(*names):
@@ -40,7 +40,7 @@ def after(num, n, body, out):
         for _ in range(30):
             try: consul('/v1/status/leader'); break
             except Exception: time.sleep(1)
-    if 'nest start' in body:
+    if 'nest start' in body or 'PRICING_PORT=28713' in body:
         mode = 'Consul : http://127.0.0.1:28750' if '--env-file' in body else 'sans Consul : adresse fixe'
         b.check(f'journal : {mode}', mode in out)
     if 'PRICING_PORT=28713' in body:

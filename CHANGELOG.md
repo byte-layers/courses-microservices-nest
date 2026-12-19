@@ -10,7 +10,10 @@ Un tag = une version publiée sur byte-layers.com.
 - 06 : services lancés sur la machine, un fichier d'environnement par base, PostgreSQL et MongoDB publiés sur 28780 et 28781.
 - 07.8, facultative : développer dans Docker, un service en `--watch` dans son conteneur.
 - Un fichier par bloc dans les étapes 04 à 07 (retour de Boris, 2026-12-18).
-- **Refonte** : relecture notée double et rejeu entier (00 à 08) à faire avant le tag.
+- Un identifiant de course inconnu répond de nouveau `404` avec PostgreSQL (colonne `id` en `text`), et non `502`.
+- Trois contrôles compilaient le `tsconfig.json` racine, qui ne contient aucun fichier : ils compilent maintenant l'application concernée.
+- Blocs qui occupent un terminal : label « laisser tourner » dans les étapes 04, 06 et 07. 08.6 : des courses passent pendant toute la mise à jour.
+- **Refonte** : relecture notée double du 2026-12-19, 70,2 et 70/100 avant corrections, corrections faites. Rejeu entier (00 à 08) à faire avant le tag, après la lecture de Boris.
 
 ## hopla-microservices/v12 — 2026-12-14
 

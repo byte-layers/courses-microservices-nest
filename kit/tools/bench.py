@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Banc commun aux rejeux 04 à 07 : rattrapage de l'étape précédente dans un HOME isolé, conteneurs, topic, services lancés
-comme des terminaux, puis chaque exec et chaque verify du texte, dans l'ordre. Un bloc `npx nest start …` est un terminal :
+comme des terminaux, puis chaque exec et chaque verify du texte, dans l'ordre. Un bloc `npx nest start …` (ou `node dist/…`) est un terminal :
 le service déjà lancé sous ce nom reçoit Ctrl+C, puis la commande est relancée.
 Chaque script replay-0N.py donne ses gestes d'apprenant (before) et ses contrôles (after)."""
 import os, re, sys, shutil, subprocess, time, socket
@@ -76,12 +76,12 @@ class Bench:
                 if num in optional: self.final(commit); commit = None
                 print('==', title)
                 for m in FENCE.finditer(sec):
-                    kind, body = m[2], m[3]
+                    kind, body = m[2], re.sub(r'\Alabel:.*?\n---\n', '', m[3], flags=re.S)
                     if kind == 'verify':
                         c, out, _ = self.sh(body); self.check(f'verify {num} : {out.splitlines()[-1] if out else ""}', c == 0, out); continue
                     n += 1
                     if before and before(num, n, body) == 'skip': continue
-                    if 'nest start' in body and '<<' not in body:
+                    if ('nest start' in body or 'dist/apps/pricing/main.js' in body) and '<<' not in body:
                         key = 'pricing2' if 'PRICING_PORT=28713' in body else body.split('nest start ')[1].split()[0]
                         self.start(key, body); c, out = 0, self.log(key)
                     else:
