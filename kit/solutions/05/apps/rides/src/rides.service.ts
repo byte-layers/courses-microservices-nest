@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { type ClientProxy, RpcException } from '@nestjs/microservices';
 import { catchError, lastValueFrom, throwError, timeout } from 'rxjs';
+import { PricingClient } from './pricing.client.js';
 import { KAFKA, PRICING, type EstimateRequest, type RideCompleted, type PriceEstimate, type Ride, type RideRequest } from '@hopla/contracts';
 
 @Injectable()
@@ -9,13 +10,14 @@ export class RidesService {
   private readonly rides = new Map<string, Ride>();
 
   constructor(
-    @Inject('PRICING_CLIENT') private readonly pricing: ClientProxy,
+    private readonly pricing: PricingClient,
     @Inject('EVENTS_CLIENT') private readonly events: ClientProxy,
   ) {}
 
   async request(data: RideRequest): Promise<Ride> {
+    const pricing = await this.pricing.pick();
     const estimate = await lastValueFrom(
-      this.pricing.send<PriceEstimate, EstimateRequest>(PRICING.estimate, { distanceKm: data.distanceKm }).pipe(
+      pricing.send<PriceEstimate, EstimateRequest>(PRICING.estimate, { distanceKm: data.distanceKm }).pipe(
         timeout(2000),
         catchError((err: unknown) => throwError(() => new RpcException(pricingFailure(err)))),
       ),

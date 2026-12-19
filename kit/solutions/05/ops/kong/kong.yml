@@ -2,7 +2,7 @@ _format_version: "3.0"
 
 services:
   - name: hopla-gateway
-    url: http://gateway:28700
+    url: http://host.docker.internal:28700
     routes:
       - name: rides
         paths:
@@ -13,6 +13,11 @@ services:
         config:
           key_names:
             - apikey
+      - name: jwt
+        config:
+          key_claim_name: iss
+          claims_to_verify:
+            - exp
 
 consumers:
   - username: passenger-app
@@ -39,3 +44,11 @@ consumers:
         config:
           minute: 30
           policy: local
+  - username: keycloak-hopla
+    jwt_secrets:
+      - key: http://localhost:28760/realms/hopla
+        algorithm: RS256
+        rsa_public_key: |
+          -----BEGIN PUBLIC KEY-----
+          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvJ4Mv75q1kKDXoEr4bOGgwnX7E1OzJoL/bhlmzfPlPA9Y4WytAdmnwefXtUF/UskGfqoQJPj2fpBsDEPOma2uL9B6dFiSJdV63Ispm0MV4tcX7h0vWGTrtrIpOxhh3+WWPIz2xw8iQGe4oE3EeMgKjrfhjTYddzo7wrl4JR6LppB+ZOGGO1fe6UKdKXiLEhHSApEwvXzm7fvEXK63hZ/oDivVsnD0WJP8A8hy8gfF4ev9OsTQi2WhBw3DA2iWblB/UB/XIfsojVOKNuGPz96X/J1DgYsEOwQn9fiO5G2IYrkB7DVKoBeIFGtCoJ1PG6Zlh4Cc+9WNemLEMD0PwLRBwIDAQAB
+          -----END PUBLIC KEY-----

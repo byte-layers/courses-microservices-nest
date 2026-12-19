@@ -14,7 +14,7 @@ interface CompletedRide {
 @Controller()
 export class AnalyticsController implements OnModuleDestroy {
   private readonly logger = new Logger('analytics');
-  private readonly client = new MongoClient(process.env.MONGO_URL ?? 'mongodb://127.0.0.1:27017');
+  private readonly client = new MongoClient(process.env.MONGO_URL ?? 'mongodb://127.0.0.1:28781');
   private readonly rides = this.client.db('analytics').collection<CompletedRide>('completed_rides');
 
   @EventPattern<string>(KAFKA.rideEvents)

@@ -19,100 +19,10 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "127.0.0.1:28730:9092"
     volumes:
       - kafka-data:/var/lib/kafka/data
-    healthcheck:
-      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9094", "--list"]
-      interval: 5s
-      timeout: 10s
-      retries: 20
-
-  kafka-init:
-    image: apache/kafka:4.4.0
-    command: /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9094 --create --if-not-exists --topic ride-events --partitions 3
-    depends_on:
-      kafka:
-        condition: service_healthy
-
-  pricing:
-    build:
-      context: .
-      args:
-        APP: pricing
-    environment:
-      PRICING_HOST: 0.0.0.0
-    healthcheck:
-      test: ["CMD", "node", "-e", "require('net').connect(28712, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
-      interval: 5s
-      retries: 10
-
-  rides:
-    build:
-      context: .
-      args:
-        APP: rides
-    environment:
-      KAFKA_BROKERS: kafka:9094
-      RIDES_HOST: 0.0.0.0
-      PRICING_HOST: pricing
-    healthcheck:
-      test: ["CMD", "node", "-e", "require('net').connect(28711, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
-      interval: 5s
-      retries: 10
-    depends_on:
-      pricing:
-        condition: service_healthy
-      kafka-init:
-        condition: service_completed_successfully
-
-  gateway:
-    build:
-      context: .
-      args:
-        APP: gateway
-    environment:
-      GATEWAY_HOST: 0.0.0.0
-      RIDES_HOST: rides
-    healthcheck:
-      test: ["CMD", "node", "-e", "require('net').connect(28700, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
-      interval: 5s
-      retries: 10
-    depends_on:
-      rides:
-        condition: service_healthy
-
-  invoicing:
-    build:
-      context: .
-      args:
-        APP: invoicing
-    environment:
-      KAFKA_BROKERS: kafka:9094
-    depends_on:
-      kafka-init:
-        condition: service_completed_successfully
-
-  notifications:
-    build:
-      context: .
-      args:
-        APP: notifications
-    environment:
-      KAFKA_BROKERS: kafka:9094
-    depends_on:
-      kafka-init:
-        condition: service_completed_successfully
-
-  analytics:
-    build:
-      context: .
-      args:
-        APP: analytics
-    environment:
-      KAFKA_BROKERS: kafka:9094
-    depends_on:
-      kafka-init:
-        condition: service_completed_successfully
 
   kong:
     image: kong:3.9.5
@@ -127,11 +37,29 @@ services:
       - "127.0.0.1:28740:8000"
       - "127.0.0.1:28741:8001"
       - "127.0.0.1:28742:8002"
+    extra_hosts:
+      - host.docker.internal:host-gateway
     volumes:
       - ./ops/kong:/kong:ro
-    depends_on:
-      gateway:
-        condition: service_healthy
+
+  consul:
+    image: hashicorp/consul:2.1.1
+    command: agent -dev -client=0.0.0.0
+    ports:
+      - "127.0.0.1:28750:8500"
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://localhost:28760
+      JAVA_OPTS_KC_HEAP: -Xms64m -Xmx512m
+    volumes:
+      - ./ops/keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
+    ports:
+      - 127.0.0.1:28760:8080
 
 volumes:
   kafka-data:

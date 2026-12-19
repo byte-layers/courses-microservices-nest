@@ -13,12 +13,12 @@ export class RidesController {
   }
 
   @MessagePattern(RIDES.findOne)
-  findOne(@Payload() id: string): Ride {
+  findOne(@Payload() id: string): Promise<Ride> {
     return this.ridesService.findOne(id);
   }
 
   @MessagePattern(RIDES.complete)
-  complete(@Payload() id: string): Ride {
+  complete(@Payload() id: string): Promise<Ride> {
     return this.ridesService.complete(id);
   }
 }

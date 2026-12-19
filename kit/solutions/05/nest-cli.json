@@ -64,6 +64,15 @@
         "tsConfigPath": "apps/pricing/tsconfig.app.json"
       }
     },
+    "registry": {
+      "type": "library",
+      "root": "libs/registry",
+      "entryFile": "index",
+      "sourceRoot": "libs/registry/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/registry/tsconfig.lib.json"
+      }
+    },
     "rides": {
       "type": "application",
       "root": "apps/rides",
