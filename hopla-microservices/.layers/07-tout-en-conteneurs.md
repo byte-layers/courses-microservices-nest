@@ -446,6 +446,12 @@ Dans le conteneur `rides`, `RIDES_HOST: 0.0.0.0` dit où écouter, et `PRICING_H
 ```
 ````
 
+Keycloak n'a pas de healthcheck, `--wait` ne l'attend donc pas. Attendez qu'il réponde avant de lui demander des jetons :
+
+```exec
+until curl -sf -o /dev/null http://127.0.0.1:28760/realms/hopla; do sleep 2; done; echo "Keycloak est prêt"
+```
+
 Demandez puis terminez une course **par Kong**, avec l'outil `tools/complete-rides.sh`, et lisez la fin du journal d'`invoicing` :
 
 ```exec
