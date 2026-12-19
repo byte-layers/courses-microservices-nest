@@ -4,8 +4,13 @@ Un tag = une version publiée sur byte-layers.com.
 
 ## hopla-microservices/v13 — non tagué
 
-- Étapes 04 et 05 : un fichier par bloc (retour de Boris, 2026-12-18). Les sections 04.1 à 04.4, 05.1 et 05.2 écrivaient jusqu'à six fichiers dans un même bloc ; chaque fichier a maintenant son bloc, sa phrase et, en 04, l'explication de ses lignes juste dessous. Mêmes commandes, même résultat.
-- Changement de forme seule : `layers-check` et relecture des parties modifiées, pas de rejeu.
+- **Nouvel ordre** (Boris, plan validé le 2026-12-19) : 04 Consul, 05 Keycloak, 06 une base par service, 07 tout en conteneurs, 08 Swarm (facultative). Le code s'écrit de 00 à 06 ; 07 et 08 ne touchent plus à `apps/` ni à `libs/`. Les pages 05 à 07 changent d'adresse.
+- **Avec et sans Consul** dès l'étape 04 : `CONSUL_URL`, donnée par `config/local.env`, active le registre ; sans elle, `rides` garde l'adresse fixe. Plus de retrait du code Consul dans l'étape Compose. Nouvelle section 04.7, relancer `rides` sans Consul.
+- 05.4 : l'apprenant écrit la règle `@Roles` de la route `complete`. 05.5 : le jeton falsifié, par Kong puis directement sur la gateway. Nouvel outil `tools/token.sh`, qui remplace les longues commandes de jeton.
+- 06 : services lancés sur la machine, un fichier d'environnement par base, PostgreSQL et MongoDB publiés sur 28780 et 28781.
+- 07.8, facultative : développer dans Docker, un service en `--watch` dans son conteneur.
+- Un fichier par bloc dans les étapes 04 à 07 (retour de Boris, 2026-12-18).
+- **Refonte** : relecture notée double et rejeu entier (00 à 08) à faire avant le tag.
 
 ## hopla-microservices/v12 — 2026-12-14
 

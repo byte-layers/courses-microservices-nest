@@ -196,7 +196,7 @@ printf 'ops/postgres/password.txt\n.swarm-created\n' >> .gitignore
 | `configs:` à la place des montages de `./ops` | une **config** Swarm : un fichier que Swarm garde et pose dans le conteneur, sur n'importe quel nœud, là où un montage n'existe que sur votre machine |
 | `secrets:` et `POSTGRES_PASSWORD_FILE` | un **secret** : comme une config, mais chiffré par Swarm, et posé dans `/run/secrets/postgres-password` ; l'image PostgreSQL lit son mot de passe dans le fichier nommé par `POSTGRES_PASSWORD_FILE` |
 | `ports:` sans `127.0.0.1` | Swarm publie un port sur toutes les adresses de la machine, par le réseau qu'il crée pour recevoir le trafic de l'extérieur (*ingress*) : l'API d'administration de Kong (sans authentification) et Keycloak (`admin`/`admin`) deviennent joignables depuis votre réseau local, le temps de l'étape |
-| plus d'écoute `HOST` pour Kafka | dans `compose.yaml`, Kafka écoute aussi sur une adresse pour les programmes lancés sur votre machine (`127.0.0.1:28730`) ; elle disparaît : depuis l'étape 05, tous tournent en conteneurs et le joignent par `kafka:9094` |
+| plus d'écoute `HOST` pour Kafka | dans `compose.yaml`, Kafka écoute aussi sur une adresse pour les programmes lancés sur votre machine (`127.0.0.1:28730`) ; elle disparaît : depuis l'étape 07, tous tournent en conteneurs et le joignent par `kafka:9094` |
 
 Le secret ne couvre que le mot de passe d'administration de PostgreSQL : ceux de `rides` et d'`invoicing` restent écrits dans leur `DATABASE_URL`. Pour les cacher aussi, le code des services devrait lire un fichier de secret, ce que le code de Hopla ne fait pas.
 

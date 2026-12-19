@@ -1,6 +1,6 @@
 ---
 title: "Micro-services avec NestJS : construire Hopla"
-description: "Lab pas à pas : une application de VTC découpée en services NestJS, qui grandit d'étape en étape. Appels synchrones en TCP, file de messages avec RabbitMQ, journal d'événements avec Kafka, passerelle d'API avec Kong, découverte de services avec Consul puis par la plateforme, identité avec Keycloak, une base par service, et en option un déploiement sur Swarm."
+description: "Lab pas à pas : une application de VTC découpée en services NestJS, qui grandit d'étape en étape. Appels synchrones en TCP, file de messages avec RabbitMQ, journal d'événements avec Kafka, passerelle d'API avec Kong, découverte de services avec Consul, identité avec Keycloak, une base par service, puis l'application entière dans des conteneurs, où la plateforme trouve les services, et en option un déploiement sur Swarm."
 tags:
   - lab
   - nestjs
@@ -44,10 +44,10 @@ Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code v
 | 01 | Ne plus faire attendre le client : la facture d'une course passe par une file de messages, et plusieurs services sont prévenus (RabbitMQ) | disponible |
 | 02 | Garder l'historique des événements et le relire avec un journal (Kafka) | disponible |
 | 03 | Une seule porte d'entrée : passerelle d'entrée, clés et quotas par application cliente (Kong) | disponible |
-| 04 | Trouver un service sans adresse écrite en dur : un registre (Consul) | disponible |
-| 05 | Tout en conteneurs : Compose trouve les services par leur nom | disponible |
-| 06 | Savoir qui appelle : des jetons Keycloak, vérifiés par Kong et la gateway | disponible |
-| 07 | Une base par service : PostgreSQL pour les courses et les factures, MongoDB pour les statistiques | disponible |
+| 04 | Trouver un service sans adresse écrite en dur : un registre (Consul), activé par la configuration | disponible |
+| 05 | Savoir qui appelle : des jetons Keycloak, vérifiés par Kong et la gateway | disponible |
+| 06 | Une base par service : PostgreSQL pour les courses et les factures, MongoDB pour les statistiques | disponible |
+| 07 | Tout en conteneurs, sans changer le code : Compose trouve les services par leur nom | disponible |
 | 08 | Facultatif : déployer Hopla sur un orchestrateur, Docker Swarm | disponible |
 
 **Prérequis** : TypeScript, Node.js et npm, Docker, et l'habitude d'au moins un framework web (Express, Angular, Spring…). NestJS n'est pas un prérequis : sa CLI, la structure d'un projet et ses décorateurs sont expliqués à leur première apparition. Les micro-services, leurs patterns et les outils tiers qui vont avec sont le sujet du lab.
@@ -56,10 +56,10 @@ Vous créez le projet de zéro avec la CLI de Nest, puis vous écrivez le code v
 
 - **Node.js 24** (24.15 ou plus récent ; la doc de Nest accepte aussi 22.22.3+ et 26+ pour ses générateurs ; testé avec 24.18) et **Git** ;
 - un terminal où ouvrir jusqu'à huit onglets en même temps (un par service, plus un pour les commandes), et `curl` ;
-- **Docker** à partir de l'étape 01 ;
+- **Docker** à partir de l'étape 01 : aux étapes 05 et 06, les outils dans leurs conteneurs et jusqu'à cinq services tournent en même temps, prévoyez 8 Go de mémoire pour Docker ;
 - un éditeur de code, par exemple VS Code.
 
-Les fichiers du lab vivent dans `~/byte-layers/microservices` : votre projet dans `hopla`, et le dépôt du lab dans `course` (cloné à l'étape 06, ou plus tôt si vous rattrapez une étape). Pour tout effacer à la fin : `docker compose down -v` dans `hopla` (les conteneurs et leurs volumes vivent hors du dossier), puis supprimez le dossier ; aucune étape ne le fait à votre place.
+Les fichiers du lab vivent dans `~/byte-layers/microservices` : votre projet dans `hopla`, et le dépôt du lab dans `course` (cloné à l'étape 05, ou plus tôt si vous rattrapez une étape). Pour tout effacer à la fin : `docker compose down -v` dans `hopla` (les conteneurs et leurs volumes vivent hors du dossier), puis supprimez le dossier ; aucune étape ne le fait à votre place.
 
 **Sous Windows**, tapez les commandes dans le terminal **Git Bash**, livré avec Git.
 

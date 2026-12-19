@@ -743,5 +743,6 @@ Consul est en mode développement : à chaque redémarrage (`docker compose up -
 - Un **health check TTL** attend un **signal de vie** : sans signal pendant le TTL, l'exemplaire passe **critique** et n'est plus donné (`?passing`).
 - Un arrêt propre **désinscrit** l'exemplaire aussitôt ; un arrêt brutal laisse une fenêtre, la durée du TTL, pendant laquelle des appels échouent.
 - Le code commun à plusieurs services va dans une **bibliothèque** du monorepo : `@hopla/registry`.
+- Le code prévoit **deux cas**, et la **configuration** choisit : avec `CONSUL_URL`, le registre ; sans elle, une adresse fixe.
 
-L'étape suivante met tous les services dans des conteneurs : la plateforme les trouve par leur nom, et Consul n'a plus de raison d'être.
+L'étape suivante fait savoir **qui** appelle : un jeton par utilisateur, vérifié à la porte, avec Keycloak.

@@ -376,7 +376,7 @@ const app = await NestFactory.createMicroservice<MicroserviceOptions>(PricingMod
 await app.listen();
 ```
 
-L'adresse se lit dans des variables d'environnement, avec une valeur par défaut : l'étape 05 s'en servira pour lancer les services en conteneurs. Une variable d'environnement est toujours une chaîne, alors que le port attendu est un nombre. `127.0.0.1` limite l'écoute à votre machine : personne d'autre ne peut joindre le service.
+L'adresse se lit dans des variables d'environnement, avec une valeur par défaut : l'étape 07 s'en servira pour lancer les services en conteneurs. Une variable d'environnement est toujours une chaîne, alors que le port attendu est un nombre. `127.0.0.1` limite l'écoute à votre machine : personne d'autre ne peut joindre le service.
 
 📖 [Créer un microservice : `createMicroservice` et ses options](https://docs.nestjs.com/microservices/basics#getting-started).
 
