@@ -48,7 +48,7 @@ class Bench:
         p = self.procs.pop(key, None)
         if not p: return
         try: os.killpg(p.pid, 2)  # Ctrl+C
-        except ProcessLookupError: pass
+        except (ProcessLookupError, PermissionError): pass  # déjà mort (macOS répond EPERM pour un zombie)
         p.wait()
 
     def start(self, key, cmd):
@@ -97,5 +97,7 @@ class Bench:
 
     def final(self, commit):
         c, out, _ = self.sh('git log --oneline -1', cwd=self.hopla); self.check(f'commit : {out}', commit in out)
+        pkg = os.path.join(self.hopla, 'package.json'); t = open(pkg).read()
+        if not t.endswith('\n'): open(pkg, 'a').write('\n')  # la CLI Nest réécrit package.json sans saut de ligne final
         c, out, _ = self.sh(f'diff -r -x node_modules -x dist -x .git -x package-lock.json {self.sol} {self.hopla}')
         self.check(f'le projet est identique à kit/solutions/{self.step}', c == 0, out)

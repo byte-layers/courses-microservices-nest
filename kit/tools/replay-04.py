@@ -40,7 +40,7 @@ def after(num, n, body, out):
         for _ in range(30):
             try: consul('/v1/status/leader'); break
             except Exception: time.sleep(1)
-    if 'nest start' in body or 'PRICING_PORT=28713' in body:
+    if '<<' not in body and ('nest start' in body or 'PRICING_PORT=28713' in body):
         mode = 'Consul : http://127.0.0.1:28750' if '--env-file' in body else 'sans Consul : adresse fixe'
         b.check(f'journal : {mode}', mode in out)
     if 'PRICING_PORT=28713' in body:

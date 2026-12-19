@@ -17,6 +17,7 @@ def before(num, n, body):
         b.copy('apps/gateway/src/rides.controller.ts', "écrit @Roles('driver')"); time.sleep(8)
 
 def after(num, n, body, out):
+    if 'kong reload' in body: time.sleep(2)  # Kong applique le fichier rechargé une seconde plus tard environ
     if num == '05.2' and 'username=alice' in body and '<<' not in body: b.check("jeton d'alice décodé", "'passenger'" in out and 'alice' in out, out)
     if num == '05.2' and 'token.sh bob' in body: b.check('rôle de bob', "'driver'" in out, out)
     if num == '05.3' and body.startswith('curl'): b.check('401 sans jeton', out.endswith('401'), out)

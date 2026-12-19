@@ -56,7 +56,7 @@ try:
             if num == '08.5' and body.startswith('docker service logs'): first = re.findall(r'hopla-swarm_pricing\.\d$', out, re.M); check('un seul exemplaire de pricing fait les estimations (une connexion TCP)', len(re.findall(r'hopla-swarm_pricing\.\d$', out, re.M)) == 1)
             if num == '08.5' and 'docker rm -f' in body: check('exemplaire tué ; 3 courses à 201, estimations chez l\'autre exemplaire', out.count(' 201 ') == 3 and len(re.findall(r'hopla-swarm_pricing\.\d$', out, re.M)) == 1 and re.findall(r'hopla-swarm_pricing\.\d$', out, re.M) != first)
             if num == '08.5' and body.startswith('until'): check('exemplaire tué remplacé', '(137)' in out and 'Running' in out)
-            if num == '08.6' and 'service update' in body: codes = dict((k, int(v)) for v, k in re.findall(r'(\d+) terminée : (\d+)', out)); check(f'courses pendant toute la mise à jour : {codes}, puis converged', set(codes) == {'201'} and codes['201'] > 10 and 'converged' in out)
+            if num == '08.6' and 'service update' in body: codes = dict((k, int(v)) for v, k in re.findall(r'(\d+) terminée : (\d+)', out)); check(f'courses pendant toute la mise à jour : {codes}, puis converged', set(codes) == {'201'} and codes['201'] >= 5 and 'converged' in out)
     c, out, _ = sh('git log --oneline -1', cwd=HOPLA); check(f'commit : {out}', 'Étape 08' in out)
     c, out, _ = sh(f'diff -r -x node_modules -x dist -x .git -x package-lock.json -x password.txt -x .swarm-created {SOL} {HOPLA}')
     check('le projet est identique à kit/solutions/08' + ('' if c == 0 else ' :\n' + out[:900]), c == 0)

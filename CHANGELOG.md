@@ -13,7 +13,7 @@ Un tag = une version publiée sur byte-layers.com.
 - Un identifiant de course inconnu répond de nouveau `404` avec PostgreSQL (colonne `id` en `text`), et non `502`.
 - Trois contrôles compilaient le `tsconfig.json` racine, qui ne contient aucun fichier : ils compilent maintenant l'application concernée.
 - Blocs qui occupent un terminal : label « laisser tourner » dans les étapes 04, 06 et 07. 08.6 : des courses passent pendant toute la mise à jour.
-- **Refonte** : relecture notée double du 2026-12-19, 70,2 et 70/100 avant corrections, corrections faites. Rejeu entier (00 à 08) à faire avant le tag, après la lecture de Boris.
+- **Refonte** : relecture notée double du 2026-12-19, 70,2 et 70/100 avant corrections, corrections faites. Rejeu entier (00 à 08) le 2026-12-19 sur macOS, vert ; il a corrigé 05.3 (Kong applique le fichier rechargé une seconde plus tard) et 08.6 (courses espacées, sous le quota de Kong). Linux, Windows et poste de lab non testés.
 
 ## hopla-microservices/v12 — 2026-12-14
 

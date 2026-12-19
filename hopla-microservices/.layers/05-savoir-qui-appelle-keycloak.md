@@ -225,6 +225,8 @@ Demandez à Kong de relire son fichier, sans redémarrer le conteneur :
 cd ~/byte-layers/microservices/hopla && docker compose exec -T kong kong reload
 ```
 
+Le terminal affiche `Kong reloaded`, et Kong applique le nouveau fichier environ une seconde plus tard.
+
 🧪 Demandez une course avec la clé de l'appli passager, mais **sans jeton** :
 
 ```exec
@@ -266,7 +268,7 @@ cd ~/byte-layers/microservices/hopla || exit 1
 grep -q 'name: jwt' ops/kong/kong.yml || { echo "kong.yml n'a pas de plugin jwt."; exit 1; }
 grep -q '____' ops/kong/kong.yml && { echo "kong.yml contient encore ____ : collez la clé publique."; exit 1; }
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}')
-[ "$code" = 401 ] || { echo "Sans jeton, Kong répond $code au lieu de 401 : Kong a-t-il redémarré ? (docker compose logs kong)"; exit 1; }
+[ "$code" = 401 ] || { echo "Sans jeton, Kong répond $code au lieu de 401 : kong.yml a-t-il le plugin jwt, et kong reload a-t-il écrit Kong reloaded ?"; exit 1; }
 A=$(sh tools/token.sh alice)
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:28740/rides -H 'apikey: passenger-app-key' -H "authorization: Bearer $A" -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}')
 [ "$code" = 201 ] || { echo "Avec le jeton d'alice, Kong répond $code au lieu de 201 : la clé publique est-elle complète, sur une ligne ?"; exit 1; }

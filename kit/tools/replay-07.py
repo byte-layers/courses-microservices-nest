@@ -9,6 +9,7 @@ b = Bench('07', '06'); b.infra()
 def who(out): return set(re.findall(r'(pricing-\d)\s+\|.*estimation', out))
 
 def before(num, n, body):
+    if 'hopla-debut' in body and 'date' in body: time.sleep(2)  # le banc va plus vite qu'un apprenant : changer de seconde
     if num == '07.3' and 'docker build' in body: b.copy('Dockerfile', 'écrit le Dockerfile avec ARG APP')
     if num == '07.4' and 'up -d --build' in body: b.copy('compose.yaml', 'écrit pricing, rides et gateway')
     if num == '07.8' and 'logs -f' in body:
