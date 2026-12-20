@@ -8,6 +8,7 @@ const app = await NestFactory.createMicroservice<MicroserviceOptions>(InvoicingM
   options: {
     client: { clientId: 'invoicing', brokers: [...KAFKA.brokers] },
     consumer: { groupId: 'invoicing' },
+    subscribe: { fromBeginning: true }, // sans position enregistrée, lire le topic depuis le début : la clé primaire évite les doublons
     postfixId: '',
   },
 });

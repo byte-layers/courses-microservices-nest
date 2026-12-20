@@ -31,7 +31,7 @@ export interface PriceEstimate {
 }
 
 export const KAFKA = {
-  brokers: ['127.0.0.1:28730'],
+  brokers: (process.env.KAFKA_BROKERS ?? '127.0.0.1:28730').split(','),
   rideEvents: 'ride-events',
 } as const;
 

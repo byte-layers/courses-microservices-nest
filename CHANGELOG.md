@@ -2,6 +2,19 @@
 
 Un tag = une version publiée sur byte-layers.com.
 
+## hopla-microservices/v13 — 2026-12-20
+
+- **Nouvel ordre** (Boris, plan validé le 2026-12-19) : 04 Consul, 05 Keycloak, 06 une base par service, 07 tout en conteneurs, 08 Swarm (facultative). Le code s'écrit de 00 à 06 ; 07 et 08 ne touchent plus à `apps/` ni à `libs/`. Les pages 05 à 07 changent d'adresse.
+- **Avec et sans Consul** dès l'étape 04 : `CONSUL_URL`, donnée par `config/local.env`, active le registre ; sans elle, `rides` garde l'adresse fixe. Plus de retrait du code Consul dans l'étape Compose. Nouvelle section 04.7, relancer `rides` sans Consul.
+- 05.4 : l'apprenant écrit la règle `@Roles` de la route `complete`. 05.5 : le jeton falsifié, par Kong puis directement sur la gateway. Nouvel outil `tools/token.sh`, qui remplace les longues commandes de jeton.
+- 06 : services lancés sur la machine, un fichier d'environnement par base, PostgreSQL et MongoDB publiés sur 28780 et 28781.
+- 07.8, facultative : développer dans Docker, un service en `--watch` dans son conteneur.
+- Un fichier par bloc dans les étapes 04 à 07 (retour de Boris, 2026-12-18).
+- Un identifiant de course inconnu répond de nouveau `404` avec PostgreSQL (colonne `id` en `text`), et non `502`.
+- Trois contrôles compilaient le `tsconfig.json` racine, qui ne contient aucun fichier : ils compilent maintenant l'application concernée.
+- Blocs qui occupent un terminal : label « laisser tourner » dans les étapes 04, 06 et 07. 08.6 : des courses passent pendant toute la mise à jour.
+- **Refonte** : relecture notée double du 2026-12-19, 70,2 et 70/100 avant corrections, corrections faites. Rejeu entier (00 à 08) le 2026-12-19 sur macOS, vert ; il a corrigé 05.3 (Kong applique le fichier rechargé une seconde plus tard) et 08.6 (courses espacées, sous le quota de Kong). Linux, Windows et poste de lab non testés.
+
 ## hopla-microservices/v12 — 2026-12-14
 
 - Étape 08 publiée, facultative : Hopla sur Docker Swarm. Pile `hopla-swarm` d'après `compose.swarm.yaml` (infrastructure donnée : `replicated-job` pour la création du topic, `configs` pour Kong, Keycloak et `init.sql`, secret pour le mot de passe d'administration de PostgreSQL ; les six services de l'application à écrire, `pricing` en deux exemplaires avec mise à jour progressive). 🧪 tâches relancées faute de Kafka prêt, estimations toutes chez un exemplaire (une connexion TCP : l'adresse virtuelle répartit les connexions, pas les appels), exemplaire tué remplacé et connexion rouverte vers l'autre, mise à jour pendant dix courses sans erreur. Swarm n'est quitté que si l'étape l'a activé.

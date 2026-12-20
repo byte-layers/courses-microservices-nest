@@ -145,7 +145,7 @@ Appelez la même adresse directement sur la gateway, port 28700, et comparez les
 curl -s -i -X POST http://127.0.0.1:28700/rides -H 'content-type: application/json' -d '{"riderId":"r1","pickup":"Gare","dropoff":"Capitole","distanceKm":4}'
 ```
 
-La course est créée aussi, mais sans en-tête `Via` ni `X-Kong-…` : sur votre machine, la gateway reste joignable sans passer par Kong. À l'étape 05, quand tout tournera dans des conteneurs, seul le port de Kong sera ouvert.
+La course est créée aussi, mais sans en-tête `Via` ni `X-Kong-…` : sur votre machine, la gateway reste joignable sans passer par Kong. À l'étape 07, quand tout tournera dans des conteneurs, elle n'aura plus de port sur votre machine.
 
 ```verify
 cd ~/byte-layers/microservices/hopla || exit 1

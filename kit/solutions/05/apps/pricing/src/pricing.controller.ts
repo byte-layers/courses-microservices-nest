@@ -1,4 +1,3 @@
-import { hostname } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Controller, Logger } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
@@ -13,7 +12,7 @@ export class PricingController {
 
   @MessagePattern(PRICING.estimate)
   async estimate(@Payload() data: EstimateRequest): Promise<PriceEstimate> {
-    this.logger.log(`estimation de ${data.distanceKm} km sur ${hostname()}`);
+    this.logger.log(`estimation de ${data.distanceKm} km sur le port ${process.env.PRICING_PORT ?? 28712}`);
     await sleep(Number(process.env.PRICING_DELAY_MS ?? 0));
     return this.pricingService.estimate(data.distanceKm);
   }

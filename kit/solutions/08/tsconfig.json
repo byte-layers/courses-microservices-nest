@@ -28,6 +28,12 @@
       ],
       "@hopla/contracts/*": [
         "./libs/contracts/src/*"
+      ],
+      "@hopla/registry": [
+        "./libs/registry/src/index.ts"
+      ],
+      "@hopla/registry/*": [
+        "./libs/registry/src/*"
       ]
     }
   },

@@ -2,7 +2,7 @@ _format_version: "3.0"
 
 services:
   - name: hopla-gateway
-    url: http://gateway:28700
+    url: http://host.docker.internal:28700
     routes:
       - name: rides
         paths:

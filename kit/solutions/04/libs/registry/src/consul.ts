@@ -1,5 +1,9 @@
+import { Logger } from '@nestjs/common';
+
 // Inscription dans Consul et recherche des exemplaires en bonne santé, par son API HTTP.
-const CONSUL_URL = process.env.CONSUL_URL ?? 'http://127.0.0.1:28750';
+// Sans CONSUL_URL, Consul n'est pas utilisé : rien à inscrire, et l'adresse fixe de l'appelant sert de réponse.
+const CONSUL_URL = process.env.CONSUL_URL;
+new Logger('registry').log(CONSUL_URL ? `Consul : ${CONSUL_URL}` : 'sans Consul : adresse fixe');
 
 export interface Instance {
   host: string;
@@ -19,6 +23,8 @@ async function consul(method: 'GET' | 'PUT', path: string, body?: unknown): Prom
 
 // Inscrit un exemplaire, puis envoie son signal de vie toutes les 3 s ; renvoie la fonction qui le désinscrit.
 export async function register(name: string, host: string, port: number): Promise<() => Promise<void>> {
+  if (!CONSUL_URL) return async () => undefined;
+
   const id = `${name}-${port}`;
   const checkId = `${id}-ttl`;
   await consul('PUT', '/v1/agent/service/register', {
@@ -37,8 +43,10 @@ export async function register(name: string, host: string, port: number): Promis
   };
 }
 
-// Les exemplaires d'un service dont le health check passe.
-export async function resolve(name: string): Promise<Instance[]> {
+// Les exemplaires d'un service dont le health check passe ; sans Consul, l'adresse fixe donnée par l'appelant.
+export async function resolve(name: string, fixed: Instance): Promise<Instance[]> {
+  if (!CONSUL_URL) return [fixed];
+
   const entries = (await consul('GET', `/v1/health/service/${name}?passing`)) as { Service: { Address: string; Port: number } }[];
   return entries.map((e) => ({ host: e.Service.Address, port: e.Service.Port }));
 }
