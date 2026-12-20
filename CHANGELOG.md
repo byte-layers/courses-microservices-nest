@@ -2,7 +2,7 @@
 
 Un tag = une version publiée sur byte-layers.com.
 
-## hopla-microservices/v13 — non tagué
+## hopla-microservices/v13 — 2026-12-20
 
 - **Nouvel ordre** (Boris, plan validé le 2026-12-19) : 04 Consul, 05 Keycloak, 06 une base par service, 07 tout en conteneurs, 08 Swarm (facultative). Le code s'écrit de 00 à 06 ; 07 et 08 ne touchent plus à `apps/` ni à `libs/`. Les pages 05 à 07 changent d'adresse.
 - **Avec et sans Consul** dès l'étape 04 : `CONSUL_URL`, donnée par `config/local.env`, active le registre ; sans elle, `rides` garde l'adresse fixe. Plus de retrait du code Consul dans l'étape Compose. Nouvelle section 04.7, relancer `rides` sans Consul.
